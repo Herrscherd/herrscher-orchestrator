@@ -360,7 +360,7 @@ func TestContextForCapBelowTheFramingKeepsThePendingRecall(t *testing.T) {
 	}
 }
 
-func TestCuratorPendingIsSafeAcrossConcurrentCalls(t *testing.T) {
+func TestCuratorPendingIsSafeAcrossConcurrentCalls(_ *testing.T) {
 	mem := newSearchMem(contracts.Node{Key: "p", Title: "finding", Body: "body"})
 	c, _ := messageCurator(mem)
 
