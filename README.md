@@ -78,6 +78,18 @@ Recalled titles and bodies are attacker-controlled, since shared project memory 
 multi-writer. So the `→` transcript separator is defanged to `->` everywhere,
 content is capped at 100 runes, replies at 200, and the transcript at 20 turns.
 
+## Message context
+
+`ContextFor` implements the optional `contracts.MessageContext` capability. It
+recalls memory for the message being answered, most relevant first, and returns
+it cut to `maxTokens` at a line boundary, estimated at four bytes per token. A
+heading left alone at the cut is dropped. The host calls it when an agent has a
+memory budget; without it, the host cuts the fixed `Context` digest instead.
+
+It returns `""` for a blank message, a non-positive cap, no hit, or a failed
+recall. A failed recall is logged as a best-effort step and never fails the turn.
+`Learner` inherits the method from `Curator`.
+
 ## Further reading
 
 - [Herrscher docs](https://github.com/Herrscherd/herrscher-docs), page
