@@ -79,7 +79,7 @@ valid and degrades to answering without continuity.
 Recalled titles and bodies are attacker-controlled, since shared project memory is
 multi-writer. Everywhere memory text enters a block (`Context`, `ContextFor` and
 the `<recall>` results), the `→` transcript separator is defanged to `->`, and
-any `<memory>` or `</memory>` tag, in any letter case, is escaped to
+any `<memory>` or `</memory>` tag, in any letter case and with any spaces around `<` and `/`, is escaped to
 `&lt;memory&gt;` or `&lt;/memory&gt;`. Recalled text therefore cannot close or
 reopen the memory block early. Content is capped at 100 runes, replies at 200,
 and the transcript at 20 turns.

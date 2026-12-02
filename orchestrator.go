@@ -144,7 +144,7 @@ func (c *Curator) Context(ctx context.Context) string {
 	return c.takeFrame(strings.TrimSpace(builder.String()))
 }
 
-var memoryTagMarkup = regexp.MustCompile(`(?i)<(/?)\s*memory\s*>`)
+var memoryTagMarkup = regexp.MustCompile(`(?i)<\s*(/?)\s*memory\s*>`)
 
 func defang(text string) string {
 	return memoryTagMarkup.ReplaceAllString(strings.ReplaceAll(text, "→", "->"), "&lt;${1}memory&gt;")

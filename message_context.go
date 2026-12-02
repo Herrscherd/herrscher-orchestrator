@@ -18,7 +18,8 @@ var _ contracts.MessageContext = (*Curator)(nil)
 // nodes recalled for message, most relevant first, stand in for the digest, and the
 // pending results of the last <recall> are delivered once. The whole block, preamble
 // included, is estimated within maxTokens. Recalled nodes and pending results are cut
-// at a line boundary, and the pending results are drained once they are framed; a
+// at a line boundary, and the pending results are drained once a frame is built, even
+// when none of them fits; a
 // pending line larger than the room left is dropped whole. It returns the empty string
 // when message is blank, when nothing is recalled or pending, when the framing alone
 // exceeds the cap, or when the recall fails. A cap below the framing is logged as a
@@ -134,10 +135,6 @@ func (c *Curator) logPendingCut(capBytes, keptLines, totalLines int) {
 
 func (c *Curator) logRecallSqueezed(capBytes int, report frameReport) {
 	c.log.Info("memory: pending recall results squeezed the message recall", "cap_bytes", capBytes, "recall_lines_alone", report.recallAlone, "recall_lines_kept", report.recallKept, "recall_lines_total", report.recallTotal)
-}
-
-func fitLines(lines []digestLine, room int) string {
-	return joinLines(joinedWithin(lines, room))
 }
 
 func joinLines(lines []digestLine) string {
