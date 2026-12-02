@@ -19,12 +19,11 @@ var _ contracts.MessageContext = (*Curator)(nil)
 // pending results of the last <recall> are delivered once. The whole block, preamble
 // included, is estimated within maxTokens. Recalled nodes and pending results are cut
 // at a line boundary, and the pending results are drained once a frame is built, even
-// when none of them fits; a
-// pending line larger than the room left is dropped whole. It returns the empty string
-// when message is blank, when nothing is recalled or pending, when the framing alone
-// exceeds the cap, or when the recall fails. A cap below the framing is logged as a
-// warning and keeps the pending results for a later call; a failed recall is logged as
-// a best-effort step and never fails the turn.
+// when none of them fits; a pending line larger than the room left is dropped whole.
+// It returns the empty string when message is blank, when nothing is recalled or
+// pending, when the framing alone exceeds the cap, or when the recall fails. A cap below
+// the framing is logged as a warning and keeps the pending results for a later call; a
+// failed recall is logged as a best-effort step and never fails the turn.
 func (c *Curator) ContextFor(ctx context.Context, message string, maxTokens int) string {
 	message = strings.TrimSpace(message)
 	if c.mem == nil || message == "" || maxTokens <= 0 {
