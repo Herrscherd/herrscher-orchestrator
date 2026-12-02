@@ -110,9 +110,17 @@ framing`), so an operator can see why the memory is missing.
 When the pending results do not all fit, the cut is logged at warning level
 (`memory: pending recall results cut to the message context cap`, with
 `kept_lines` and `total_lines`) and the pending results are drained all the same,
-so one oversized recall cannot block the session. A failed recall, unlike a cut,
-keeps the pending results for a later call. `Learner` inherits the method from
-`Curator`.
+so one oversized recall cannot block the session. A single pending line larger
+than the room left is dropped whole, so a cut that keeps no line logs
+`kept_lines=0`, and the pending results are still drained without delivery. A
+failed recall, unlike a cut, keeps the pending results for a later call.
+
+The pending results take the room before the recalled nodes. When they leave the
+targeted recall with fewer lines than it would have had alone, the squeeze is
+logged at info level (`memory: pending recall results squeezed the message
+recall`, with `cap_bytes`, `recall_lines_alone`, `recall_lines_kept` and
+`recall_lines_total`). The counts are lines of the framed text, not nodes.
+`Learner` inherits the method from `Curator`.
 
 The pending results are guarded by a mutex that covers every read and write of
 them (recall, pending-full check, queue, frame and drain). Logs are written after

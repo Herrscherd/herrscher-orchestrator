@@ -363,6 +363,63 @@ func TestContextForCutsAnOversizedPendingRecallAndDrainsIt(t *testing.T) {
 	}
 }
 
+func oversizedPendingLineCurator(t *testing.T) (*Curator, *searchMem, *bytes.Buffer) {
+	t.Helper()
+	mem := newSearchMem(contracts.Node{Key: "p", Title: "t", Body: strings.Repeat("x", 2000)})
+	c, logs := messageCurator(mem)
+	c.React(context.Background(), "<recall>finding</recall>")
+	mem.hits = nil
+	return c, mem, logs
+}
+
+func TestContextForDropsASinglePendingLineLargerThanTheCap(t *testing.T) {
+	c, _, logs := oversizedPendingLineCurator(t)
+
+	if got := c.ContextFor(context.Background(), "question", 250); got != "" {
+		t.Fatalf("single pending line larger than the cap delivered: %q", got)
+	}
+	if !strings.Contains(logs.String(), "pending recall results cut") || !strings.Contains(logs.String(), "kept_lines=0") {
+		t.Fatalf("dropped pending line not logged with kept_lines=0: %q", logs.String())
+	}
+}
+
+func TestContextForDrainsAPendingRecallThatNothingFramesWithoutDelivery(t *testing.T) {
+	c, _, _ := oversizedPendingLineCurator(t)
+
+	if got := c.ContextFor(context.Background(), "question", 250); got != "" {
+		t.Fatalf("ContextFor = %q, want empty", got)
+	}
+	c.pendingMu.Lock()
+	queued := len(c.pending)
+	c.pendingMu.Unlock()
+	if queued != 0 {
+		t.Fatalf("pending kept after a drain without delivery: %d results", queued)
+	}
+}
+
+func TestContextForLogsWhenThePendingRecallSqueezesTheTargetedOne(t *testing.T) {
+	mem := newSearchMem(contracts.Node{Key: "p", Title: "earlier finding", Body: "from the last recall"})
+	c, logs := messageCurator(mem)
+	c.React(context.Background(), "<recall>finding</recall>")
+	mem.hits = []contracts.Node{{Key: "a", Title: "deploy the api staging runbook", Body: "use the staging key"}}
+
+	base := len(c.renderFrame("", "")) + len(digestSeparator+pendingHeading) + len("## earlier finding\nfrom the last recall\n") + len(digestSeparator)
+	limit := base + (4-base%bytesPerToken)%bytesPerToken
+	got := c.ContextFor(context.Background(), "deploy", limit/bytesPerToken)
+
+	if !strings.Contains(got, "## earlier finding") {
+		t.Fatalf("pending recall not delivered: %q", got)
+	}
+	if strings.Contains(got, "deploy the api staging runbook") {
+		t.Fatalf("targeted recall fit beside the pending recall, the test cap is wrong: %q", got)
+	}
+	for _, want := range []string{"squeezed the message recall", "recall_lines_alone=2", "recall_lines_kept=0", "recall_lines_total=2"} {
+		if !strings.Contains(logs.String(), want) {
+			t.Fatalf("squeeze not logged with %q: %q", want, logs.String())
+		}
+	}
+}
+
 func TestContextForRecallsWithinTheProjectScope(t *testing.T) {
 	project := contracts.ProjectKey("game")
 	mem := newSearchMem(contracts.Node{Key: "sessions/s", Title: "chat", Body: "deploy chatter"})

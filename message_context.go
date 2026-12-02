@@ -10,17 +10,20 @@ import (
 
 const bytesPerToken = 4
 
+const lineBreak = "\n"
+
 var _ contracts.MessageContext = (*Curator)(nil)
 
 // ContextFor returns the memory block for message, framed as Context frames it: the
 // nodes recalled for message, most relevant first, stand in for the digest, and the
 // pending results of the last <recall> are delivered once. The whole block, preamble
 // included, is estimated within maxTokens. Recalled nodes and pending results are cut
-// at a line boundary, and the pending results are drained once they are framed. It
-// returns the empty string when message is blank, when nothing is recalled or pending,
-// when the framing alone exceeds the cap, or when the recall fails. A cap below the
-// framing is logged as a warning and keeps the pending results for a later call; a
-// failed recall is logged as a best-effort step and never fails the turn.
+// at a line boundary, and the pending results are drained once they are framed; a
+// pending line larger than the room left is dropped whole. It returns the empty string
+// when message is blank, when nothing is recalled or pending, when the framing alone
+// exceeds the cap, or when the recall fails. A cap below the framing is logged as a
+// warning and keeps the pending results for a later call; a failed recall is logged as
+// a best-effort step and never fails the turn.
 func (c *Curator) ContextFor(ctx context.Context, message string, maxTokens int) string {
 	message = strings.TrimSpace(message)
 	if c.mem == nil || message == "" || maxTokens <= 0 {
@@ -66,6 +69,10 @@ type frameReport struct {
 	framingBytes int
 	pendingTotal int
 	pendingKept  int
+	squeezed     bool
+	recallAlone  int
+	recallKept   int
+	recallTotal  int
 }
 
 func (c *Curator) frameWithin(lines []digestLine, limit int) string {
@@ -77,6 +84,9 @@ func (c *Curator) frameWithin(lines []digestLine, limit int) string {
 	}
 	if report.pendingKept < report.pendingTotal {
 		c.logPendingCut(limit, report.pendingKept, report.pendingTotal)
+	}
+	if report.squeezed {
+		c.logRecallSqueezed(limit, report)
 	}
 	return frame
 }
@@ -91,12 +101,23 @@ func (c *Curator) frameLocked(lines []digestLine, limit int) (string, frameRepor
 		return "", frameReport{belowFraming: true, framingBytes: framing}
 	}
 	recalled := recalledLines(pending)
-	kept := prefixWithin(recalled, limit-framing-len(digestSeparator+pendingHeading))
+	kept := terminatedWithin(recalled, limit-framing-len(digestSeparator+pendingHeading))
 	block := terminate(kept)
 	c.pending = nil
 	framed := c.renderFrame("", block)
-	digest := fitLines(lines, limit-len(framed)-len(digestSeparator))
-	report := frameReport{pendingTotal: len(recalled), pendingKept: len(kept)}
+	fitted := joinedWithin(lines, limit-len(framed)-len(digestSeparator))
+	report := frameReport{
+		pendingTotal: len(recalled),
+		pendingKept:  len(kept),
+		recallKept:   len(fitted),
+		recallTotal:  len(lines),
+	}
+	if block != "" {
+		alone := joinedWithin(lines, limit-framing-len(digestSeparator))
+		report.recallAlone = len(alone)
+		report.squeezed = len(alone) > len(fitted)
+	}
+	digest := joinLines(fitted)
 	if digest == "" && block == "" {
 		return "", report
 	}
@@ -111,21 +132,33 @@ func (c *Curator) logPendingCut(capBytes, keptLines, totalLines int) {
 	c.log.Warn("memory: pending recall results cut to the message context cap", "cap_bytes", capBytes, "kept_lines", keptLines, "total_lines", totalLines)
 }
 
-func fitLines(lines []digestLine, room int) string {
-	if room <= 0 {
-		return ""
-	}
-	texts := make([]string, 0)
-	for _, line := range prefixWithin(lines, room+1) {
-		texts = append(texts, line.text)
-	}
-	return strings.TrimSpace(strings.Join(texts, "\n"))
+func (c *Curator) logRecallSqueezed(capBytes int, report frameReport) {
+	c.log.Info("memory: pending recall results squeezed the message recall", "cap_bytes", capBytes, "recall_lines_alone", report.recallAlone, "recall_lines_kept", report.recallKept, "recall_lines_total", report.recallTotal)
 }
 
-func prefixWithin(lines []digestLine, room int) []digestLine {
+func fitLines(lines []digestLine, room int) string {
+	return joinLines(joinedWithin(lines, room))
+}
+
+func joinLines(lines []digestLine) string {
+	var texts []string
+	for _, line := range lines {
+		texts = append(texts, line.text)
+	}
+	return strings.TrimSpace(strings.Join(texts, lineBreak))
+}
+
+func joinedWithin(lines []digestLine, room int) []digestLine {
+	if room <= 0 {
+		return nil
+	}
+	return terminatedWithin(lines, room+len(lineBreak))
+}
+
+func terminatedWithin(lines []digestLine, room int) []digestLine {
 	size, kept := 0, 0
 	for index, line := range lines {
-		size += len(line.text) + 1
+		size += len(line.text) + len(lineBreak)
 		if size > room {
 			break
 		}
@@ -143,7 +176,7 @@ func terminate(lines []digestLine) string {
 	var builder strings.Builder
 	for _, line := range lines {
 		builder.WriteString(line.text)
-		builder.WriteByte('\n')
+		builder.WriteString(lineBreak)
 	}
 	return builder.String()
 }
