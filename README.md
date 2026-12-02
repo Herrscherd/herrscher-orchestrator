@@ -74,9 +74,15 @@ Every `Context` returns a `<memory>` block carrying a short preamble that
 advertises this, so it is never `""`. The one exception is a nil Memory, which is
 valid and degrades to answering without continuity.
 
+## Security
+
 Recalled titles and bodies are attacker-controlled, since shared project memory is
-multi-writer. So the `→` transcript separator is defanged to `->` everywhere,
-content is capped at 100 runes, replies at 200, and the transcript at 20 turns.
+multi-writer. Everywhere memory text enters a block (`Context`, `ContextFor` and
+the `<recall>` results), the `→` transcript separator is defanged to `->`, and
+any `<memory>` or `</memory>` tag, in any letter case, is escaped to
+`&lt;memory&gt;` or `&lt;/memory&gt;`. Recalled text therefore cannot close or
+reopen the memory block early. Content is capped at 100 runes, replies at 200,
+and the transcript at 20 turns.
 
 ## Message context
 
@@ -93,11 +99,17 @@ so a UTF-8 rune is never split. A heading left alone at the cut is dropped. The
 host calls it when an agent has a memory budget; without it, the host cuts the
 fixed `Context` digest instead.
 
-It returns `""` for a blank message, a non-positive cap, a nil memory, a framing
-that alone exceeds the cap, or when nothing is recalled and nothing is pending. A
-failed recall is logged as a best-effort step and never fails the turn; pending
-results are kept for a later call in that case. `Learner` inherits the method
-from `Curator`.
+It returns `""` for a blank message, a non-positive cap, a nil memory, or when
+nothing is recalled and nothing is pending. It also returns `""` when the framing
+alone exceeds the cap, and logs a warning with `cap_bytes` and `framing_bytes`
+(`memory: message context cap below the memory framing`), so an operator can see
+why the memory is missing. A failed recall is logged as a best-effort step and
+never fails the turn; pending results are kept for a later call in both cases.
+`Learner` inherits the method from `Curator`.
+
+The pending results are guarded by a mutex, so `Context`, `ContextFor` and
+`React` may be called concurrently on one `Curator`. The token budget saturates
+instead of overflowing, so a very large `maxTokens` is still a valid cap.
 
 ## Further reading
 

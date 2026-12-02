@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"math"
 	"strings"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
@@ -17,7 +18,9 @@ var _ contracts.MessageContext = (*Curator)(nil)
 // included, is estimated within maxTokens, and only the recalled nodes are cut, at a
 // line boundary. It returns the empty string when message is blank, when nothing is
 // recalled or pending, when the framing alone exceeds the cap, or when the recall
-// fails; a failed recall is logged and never fails the turn.
+// fails. A cap below the framing is logged as a warning and a failed recall is logged
+// as a best-effort step; neither fails the turn, and the pending results are kept for
+// a later call.
 func (c *Curator) ContextFor(ctx context.Context, message string, maxTokens int) string {
 	message = strings.TrimSpace(message)
 	if c.mem == nil || message == "" || maxTokens <= 0 {
@@ -28,7 +31,14 @@ func (c *Curator) ContextFor(ctx context.Context, message string, maxTokens int)
 		c.logFailure("memory: message context failed", err)
 		return ""
 	}
-	return c.frameWithin(recalledLines(hits), maxTokens*bytesPerToken)
+	return c.frameWithin(recalledLines(hits), tokenBudget(maxTokens))
+}
+
+func tokenBudget(maxTokens int) int {
+	if maxTokens > math.MaxInt/bytesPerToken {
+		return math.MaxInt
+	}
+	return maxTokens * bytesPerToken
 }
 
 type digestLine struct {
@@ -52,9 +62,15 @@ func recalledLines(nodes []contracts.Node) []digestLine {
 }
 
 func (c *Curator) frameWithin(lines []digestLine, limit int) string {
+	c.pendingMu.Lock()
+	defer c.pendingMu.Unlock()
 	pending := c.pending
-	fixed := c.framed("", pending)
+	if len(lines) == 0 && len(pending) == 0 {
+		return ""
+	}
+	fixed := c.renderFrame("", pending)
 	if len(fixed) > limit {
+		c.logCapBelowFraming(limit, len(fixed))
 		return ""
 	}
 	digest := fitLines(lines, limit-len(fixed)-len(digestSeparator))
@@ -62,7 +78,11 @@ func (c *Curator) frameWithin(lines []digestLine, limit int) string {
 		return ""
 	}
 	c.pending = nil
-	return c.framed(digest, pending)
+	return c.renderFrame(digest, pending)
+}
+
+func (c *Curator) logCapBelowFraming(capBytes, framingBytes int) {
+	c.log.Warn("memory: message context cap below the memory framing", "cap_bytes", capBytes, "framing_bytes", framingBytes)
 }
 
 func fitLines(lines []digestLine, room int) string {

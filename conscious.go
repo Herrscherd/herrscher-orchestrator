@@ -54,11 +54,23 @@ func (c *Curator) React(ctx context.Context, reply string) string {
 }
 
 func (c *Curator) recall(ctx context.Context, query string) {
-	if query == "" || len(c.pending) >= maxPending {
+	if query == "" || c.pendingFull() {
 		return
 	}
 	hits, err := c.search(ctx, query)
 	c.logFailure("memory: recall failed", err)
+	c.queue(hits)
+}
+
+func (c *Curator) pendingFull() bool {
+	c.pendingMu.Lock()
+	defer c.pendingMu.Unlock()
+	return len(c.pending) >= maxPending
+}
+
+func (c *Curator) queue(hits []contracts.Node) {
+	c.pendingMu.Lock()
+	defer c.pendingMu.Unlock()
 	if room := maxPending - len(c.pending); len(hits) > room {
 		hits = hits[:room]
 	}
@@ -87,13 +99,15 @@ func (c *Curator) remember(ctx context.Context, fact string) {
 	c.logFailure("memory: remember failed", c.mem.Record(ctx, node))
 }
 
-func (c *Curator) frame(digest string) string {
+func (c *Curator) takeFrame(digest string) string {
+	c.pendingMu.Lock()
+	defer c.pendingMu.Unlock()
 	pending := c.pending
 	c.pending = nil
-	return c.framed(digest, pending)
+	return c.renderFrame(digest, pending)
 }
 
-func (c *Curator) framed(digest string, pending []contracts.Node) string {
+func (c *Curator) renderFrame(digest string, pending []contracts.Node) string {
 	var builder strings.Builder
 	builder.WriteString("<memory>\n")
 	builder.WriteString(memoryPreamble)

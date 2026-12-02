@@ -217,11 +217,11 @@ func TestReactSkillSurvivesAMemoryFailure(t *testing.T) {
 
 func TestPreambleAnnouncesTheSkillMarkerOnlyWhenOn(t *testing.T) {
 	m := newSkillMem()
-	if on := skillCurator(m); !strings.Contains(on.frame(""), "<skill name=") {
+	if on := skillCurator(m); !strings.Contains(on.takeFrame(""), "<skill name=") {
 		t.Errorf("feature on but the preamble never tells the model the marker exists")
 	}
 	off := NewScoped(m, "s1", contracts.MemoryScope{Project: "projects/p"})
-	if strings.Contains(off.frame(""), "<skill name=") {
+	if strings.Contains(off.takeFrame(""), "<skill name=") {
 		t.Errorf("feature off but the preamble advertises a marker that does nothing")
 	}
 }
