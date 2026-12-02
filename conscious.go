@@ -14,6 +14,8 @@ const recallK = 5
 
 const maxPending = 12
 
+const digestSeparator = "\n\n"
+
 const memoryPreamble = "This is your persistent memory (session · project · agent), recalled across sessions. " +
 	"Search it any time by emitting <recall>your query</recall>. Its hits arrive next turn. " +
 	"Store a durable fact with <remember>the fact</remember>."
@@ -86,6 +88,12 @@ func (c *Curator) remember(ctx context.Context, fact string) {
 }
 
 func (c *Curator) frame(digest string) string {
+	pending := c.pending
+	c.pending = nil
+	return c.framed(digest, pending)
+}
+
+func (c *Curator) framed(digest string, pending []contracts.Node) string {
 	var builder strings.Builder
 	builder.WriteString("<memory>\n")
 	builder.WriteString(memoryPreamble)
@@ -93,15 +101,14 @@ func (c *Curator) frame(digest string) string {
 		builder.WriteString(skillPreamble)
 	}
 	if digest != "" {
-		builder.WriteString("\n\n")
+		builder.WriteString(digestSeparator)
 		builder.WriteString(digest)
 	}
-	if len(c.pending) > 0 {
-		builder.WriteString("\n\n## results of your last <recall>\n")
-		for _, n := range c.pending {
+	if len(pending) > 0 {
+		builder.WriteString(digestSeparator + "## results of your last <recall>\n")
+		for _, n := range pending {
 			writeNode(&builder, n)
 		}
-		c.pending = nil
 	}
 	builder.WriteString("\n</memory>")
 	return builder.String()

@@ -142,12 +142,16 @@ func (c *Curator) Context(ctx context.Context) string {
 	return c.frame(strings.TrimSpace(builder.String()))
 }
 
+func defang(text string) string {
+	return strings.ReplaceAll(text, "→", "->")
+}
+
 func writeNode(builder *strings.Builder, node contracts.Node) {
 	if title := oneline(node.Title, maxContentChars); title != "" {
-		fmt.Fprintf(builder, "## %s\n", strings.ReplaceAll(title, "→", "->"))
+		fmt.Fprintf(builder, "## %s\n", defang(title))
 	}
 	if body := strings.TrimSpace(node.Body); body != "" {
-		builder.WriteString(strings.ReplaceAll(body, "→", "->"))
+		builder.WriteString(defang(body))
 		builder.WriteByte('\n')
 	}
 }

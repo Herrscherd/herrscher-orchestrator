@@ -81,14 +81,23 @@ content is capped at 100 runes, replies at 200, and the transcript at 20 turns.
 ## Message context
 
 `ContextFor` implements the optional `contracts.MessageContext` capability. It
-recalls memory for the message being answered, most relevant first, and returns
-it cut to `maxTokens` at a line boundary, estimated at four bytes per token. A
-heading left alone at the cut is dropped. The host calls it when an agent has a
-memory budget; without it, the host cuts the fixed `Context` digest instead.
+recalls memory for the message being answered, most relevant first, and frames
+the result exactly as `Context` does: the same `<memory>` block, preamble and
+`<recall>` instructions, with the recalled nodes standing in for the digest. The
+pending results of the last `<recall>` are delivered once and then drained, as
+`Context` does.
 
-It returns `""` for a blank message, a non-positive cap, no hit, or a failed
-recall. A failed recall is logged as a best-effort step and never fails the turn.
-`Learner` inherits the method from `Curator`.
+The whole framed block, preamble included, is estimated at four bytes per token
+and kept within `maxTokens`. Only the recalled nodes are cut, at a line boundary,
+so a UTF-8 rune is never split. A heading left alone at the cut is dropped. The
+host calls it when an agent has a memory budget; without it, the host cuts the
+fixed `Context` digest instead.
+
+It returns `""` for a blank message, a non-positive cap, a nil memory, a framing
+that alone exceeds the cap, or when nothing is recalled and nothing is pending. A
+failed recall is logged as a best-effort step and never fails the turn; pending
+results are kept for a later call in that case. `Learner` inherits the method
+from `Curator`.
 
 ## Further reading
 

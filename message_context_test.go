@@ -35,11 +35,15 @@ func messageCurator(mem contracts.Memory) (*Curator, *bytes.Buffer) {
 	return c, &logs
 }
 
+func capFor(c *Curator, digest string, slack int) int {
+	return (len(c.framed("", nil)) + len(digestSeparator) + len(digest) + slack) / bytesPerToken
+}
+
 func TestContextForRecallsTheMessage(t *testing.T) {
 	mem := newSearchMem(contracts.Node{Key: "k", Title: "deploy", Body: "use the staging key"})
 	c, _ := messageCurator(mem)
 
-	c.ContextFor(context.Background(), "  deploy the api ", 300)
+	c.ContextFor(context.Background(), "  deploy the api ", 1000)
 
 	if len(mem.queries) != 1 {
 		t.Fatalf("search calls = %d, want 1", len(mem.queries))
@@ -50,45 +54,111 @@ func TestContextForRecallsTheMessage(t *testing.T) {
 	}
 }
 
+func TestContextForFramesTheRecallAsContextDoes(t *testing.T) {
+	mem := newSearchMem(contracts.Node{Key: "k", Title: "deploy", Body: "use the staging key"})
+	c, _ := messageCurator(mem)
+
+	got := c.ContextFor(context.Background(), "deploy the api", 1000)
+
+	if !strings.HasPrefix(got, "<memory>\n"+memoryPreamble) || !strings.HasSuffix(got, "\n</memory>") {
+		t.Fatalf("ContextFor is not framed with the memory preamble: %q", got)
+	}
+	for _, marker := range []string{"<recall>", "<remember>"} {
+		if !strings.Contains(got, marker) {
+			t.Fatalf("ContextFor lost the %s instruction: %q", marker, got)
+		}
+	}
+	if want := c.framed("## deploy\nuse the staging key", nil); got != want {
+		t.Fatalf("ContextFor = %q, want the Context framing %q", got, want)
+	}
+}
+
+func TestContextForCarriesTheSkillPreambleWhenSkillsAreOn(t *testing.T) {
+	mem := newSearchMem(contracts.Node{Key: "k", Title: "deploy", Body: "use the staging key"})
+	c, _ := messageCurator(mem)
+	c.learnedSkills = true
+
+	got := c.ContextFor(context.Background(), "deploy the api", 1000)
+
+	if !strings.Contains(got, skillPreamble) {
+		t.Fatalf("ContextFor lost the skill preamble with skills on: %q", got)
+	}
+}
+
 func TestContextForKeepsTheMostRelevantFirstWithinTheCap(t *testing.T) {
 	first := contracts.Node{Key: "a", Title: "first", Body: "the answer"}
 	second := contracts.Node{Key: "b", Title: "second", Body: strings.Repeat("x", 200)}
 	mem := newSearchMem(first, second)
 	c, _ := messageCurator(mem)
 
-	got := c.ContextFor(context.Background(), "question", 20)
+	got := c.ContextFor(context.Background(), "question", capFor(c, "## first\nthe answer", 3))
 
-	if got != "## first\nthe answer" {
-		t.Fatalf("ContextFor = %q, want only the most relevant node", got)
+	if want := c.framed("## first\nthe answer", nil); got != want {
+		t.Fatalf("ContextFor = %q, want only the most relevant node %q", got, want)
 	}
 }
 
-func TestContextForCutsAtALineBoundaryWithinTheCap(t *testing.T) {
+func TestContextForCapsTheWholeFramedBlock(t *testing.T) {
 	mem := newSearchMem(contracts.Node{Key: "a", Title: "t", Body: "one\ntwo\nthree"})
 	c, _ := messageCurator(mem)
+	limit := capFor(c, "## t\none\ntwo", 3)
 
-	got := c.ContextFor(context.Background(), "question", 3)
+	got := c.ContextFor(context.Background(), "question", limit)
 
-	if got != "## t\none\ntwo" {
-		t.Fatalf("ContextFor = %q, want the cut at the last whole line", got)
+	if want := c.framed("## t\none\ntwo", nil); got != want {
+		t.Fatalf("ContextFor = %q, want the cut at the last whole line %q", got, want)
 	}
-	if est := (len(got) + bytesPerToken - 1) / bytesPerToken; est > 3 {
-		t.Fatalf("estimated %d tokens, cap 3", est)
+	if est := (len(got) + bytesPerToken - 1) / bytesPerToken; est > limit {
+		t.Fatalf("framed block estimated at %d tokens, cap %d", est, limit)
 	}
 }
 
-func TestContextForNeverSplitsARune(t *testing.T) {
-	body := "short\na" + strings.Repeat("é", 40)
-	mem := newSearchMem(contracts.Node{Key: "a", Title: "tt", Body: body})
+func TestContextForCapBelowTheFramingIsEmpty(t *testing.T) {
+	mem := newSearchMem(contracts.Node{Key: "a", Title: "t", Body: "body"})
 	c, _ := messageCurator(mem)
 
-	got := c.ContextFor(context.Background(), "question", 10)
+	if got := c.ContextFor(context.Background(), "question", 10); got != "" {
+		t.Fatalf("ContextFor under the framing = %q, want empty", got)
+	}
+}
+
+func TestFitLinesCutsAtALineBoundary(t *testing.T) {
+	lines := recalledLines([]contracts.Node{{Key: "a", Title: "t", Body: "one\ntwo\nthree"}})
+
+	if got := fitLines(lines, 14); got != "## t\none\ntwo" {
+		t.Fatalf("fitLines = %q, want the cut at the last whole line", got)
+	}
+}
+
+func TestFitLinesNeverSplitsARune(t *testing.T) {
+	lines := recalledLines([]contracts.Node{{Key: "a", Title: "tt", Body: "short\na" + strings.Repeat("é", 40)}})
+
+	got := fitLines(lines, 14)
 
 	if !utf8.ValidString(got) {
-		t.Fatalf("ContextFor split a rune: %q", got)
+		t.Fatalf("fitLines split a rune: %q", got)
 	}
 	if got != "## tt\nshort" {
-		t.Fatalf("ContextFor = %q, want the cut before the long line", got)
+		t.Fatalf("fitLines = %q, want the cut before the long line", got)
+	}
+}
+
+func TestFitLinesDropsAHeadingLeftAloneAtTheCut(t *testing.T) {
+	lines := recalledLines([]contracts.Node{
+		{Key: "a", Title: "first", Body: "the answer"},
+		{Key: "b", Title: "second", Body: strings.Repeat("x", 200)},
+	})
+
+	if got := fitLines(lines, 29); got != "## first\nthe answer" {
+		t.Fatalf("fitLines = %q, want the orphan heading dropped", got)
+	}
+}
+
+func TestRecalledLinesKeepsBodyLinesThatLookLikeHeadings(t *testing.T) {
+	lines := recalledLines([]contracts.Node{{Key: "a", Title: "t", Body: "## inner\nxx"}})
+
+	if got := fitLines(lines, 13); got != "## t\n## inner" {
+		t.Fatalf("fitLines = %q, want the body heading-like line kept", got)
 	}
 }
 
@@ -144,5 +214,52 @@ func TestContextForNilMemoryIsEmpty(t *testing.T) {
 
 	if got := c.ContextFor(context.Background(), "question", 300); got != "" {
 		t.Fatalf("nil-memory ContextFor = %q, want empty", got)
+	}
+}
+
+func TestContextForDeliversThePendingRecallOnce(t *testing.T) {
+	mem := newSearchMem(contracts.Node{Key: "p", Title: "earlier finding", Body: "from the last recall"})
+	c, _ := messageCurator(mem)
+	c.React(context.Background(), "<recall>finding</recall>")
+	mem.hits = []contracts.Node{{Key: "a", Title: "deploy", Body: "use the staging key"}}
+
+	first := c.ContextFor(context.Background(), "deploy the api", 1000)
+	second := c.ContextFor(context.Background(), "deploy the api", 1000)
+
+	if strings.Count(first, "## results of your last <recall>") != 1 || strings.Count(first, "## earlier finding") != 1 {
+		t.Fatalf("pending recall not delivered once: %q", first)
+	}
+	if strings.Contains(second, "earlier finding") {
+		t.Fatalf("pending recall delivered again on the next turn: %q", second)
+	}
+}
+
+func TestContextForRecallsWithinTheProjectScope(t *testing.T) {
+	project := contracts.ProjectKey("game")
+	mem := newSearchMem(contracts.Node{Key: "sessions/s", Title: "chat", Body: "deploy chatter"})
+	mem.nodes[project] = contracts.Node{Key: project, Title: "game", Links: []contracts.Link{{To: project + "/notes/runbook", Rel: contracts.RelContains}}}
+	mem.nodes[project+"/notes/runbook"] = contracts.Node{Key: project + "/notes/runbook", Title: "deploy runbook", Body: "deploy the api with the staging key"}
+	c := NewScoped(mem, "s", contracts.MemoryScope{Project: project})
+
+	got := c.ContextFor(context.Background(), "deploy", 1000)
+
+	if !strings.Contains(got, "## deploy runbook") {
+		t.Fatalf("scoped ContextFor missed the project runbook: %q", got)
+	}
+	if strings.Contains(got, "chatter") || len(mem.queries) != 0 {
+		t.Fatalf("scoped ContextFor bypassed the project scope: %q, search calls %d", got, len(mem.queries))
+	}
+}
+
+func TestContextForCapBelowTheFramingKeepsThePendingRecall(t *testing.T) {
+	mem := newSearchMem(contracts.Node{Key: "p", Title: "earlier finding", Body: "from the last recall"})
+	c, _ := messageCurator(mem)
+	c.React(context.Background(), "<recall>finding</recall>")
+
+	if got := c.ContextFor(context.Background(), "question", 10); got != "" {
+		t.Fatalf("ContextFor under the framing = %q, want empty", got)
+	}
+	if got := c.ContextFor(context.Background(), "question", 1000); !strings.Contains(got, "## earlier finding") {
+		t.Fatalf("pending recall lost after a cap below the framing: %q", got)
 	}
 }
