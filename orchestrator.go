@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -43,12 +44,13 @@ type Transition struct {
 // Curator is the default Orchestrator. With a nil Memory it still answers,
 // without continuity.
 type Curator struct {
-	mem     contracts.Memory
-	session string
-	log     *slog.Logger
-	scopeMu sync.RWMutex
-	scope   contracts.MemoryScope
-	pending []contracts.Node
+	mem       contracts.Memory
+	session   string
+	log       *slog.Logger
+	scopeMu   sync.RWMutex
+	scope     contracts.MemoryScope
+	pending   []contracts.Node
+	pendingMu sync.Mutex
 
 	learnedSkills bool
 
@@ -139,15 +141,21 @@ func (c *Curator) Context(ctx context.Context) string {
 			writeNode(&builder, n)
 		}
 	}
-	return c.frame(strings.TrimSpace(builder.String()))
+	return c.takeFrame(strings.TrimSpace(builder.String()))
+}
+
+var memoryTagMarkup = regexp.MustCompile(`(?i)<\s*(/?)\s*memory\s*>`)
+
+func defang(text string) string {
+	return memoryTagMarkup.ReplaceAllString(strings.ReplaceAll(text, "→", "->"), "&lt;${1}memory&gt;")
 }
 
 func writeNode(builder *strings.Builder, node contracts.Node) {
 	if title := oneline(node.Title, maxContentChars); title != "" {
-		fmt.Fprintf(builder, "## %s\n", strings.ReplaceAll(title, "→", "->"))
+		fmt.Fprintf(builder, "## %s\n", defang(title))
 	}
 	if body := strings.TrimSpace(node.Body); body != "" {
-		builder.WriteString(strings.ReplaceAll(body, "→", "->"))
+		builder.WriteString(defang(body))
 		builder.WriteByte('\n')
 	}
 }
