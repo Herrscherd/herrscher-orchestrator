@@ -16,6 +16,8 @@ const maxPending = 12
 
 const digestSeparator = "\n\n"
 
+const pendingHeading = "## results of your last <recall>\n"
+
 const memoryPreamble = "This is your persistent memory (session · project · agent), recalled across sessions. " +
 	"Search it any time by emitting <recall>your query</recall>. Its hits arrive next turn. " +
 	"Store a durable fact with <remember>the fact</remember>."
@@ -104,10 +106,18 @@ func (c *Curator) takeFrame(digest string) string {
 	defer c.pendingMu.Unlock()
 	pending := c.pending
 	c.pending = nil
-	return c.renderFrame(digest, pending)
+	return c.renderFrame(digest, nodeText(pending))
 }
 
-func (c *Curator) renderFrame(digest string, pending []contracts.Node) string {
+func nodeText(nodes []contracts.Node) string {
+	var builder strings.Builder
+	for _, node := range nodes {
+		writeNode(&builder, node)
+	}
+	return builder.String()
+}
+
+func (c *Curator) renderFrame(digest, pending string) string {
 	var builder strings.Builder
 	builder.WriteString("<memory>\n")
 	builder.WriteString(memoryPreamble)
@@ -118,11 +128,9 @@ func (c *Curator) renderFrame(digest string, pending []contracts.Node) string {
 		builder.WriteString(digestSeparator)
 		builder.WriteString(digest)
 	}
-	if len(pending) > 0 {
-		builder.WriteString(digestSeparator + "## results of your last <recall>\n")
-		for _, n := range pending {
-			writeNode(&builder, n)
-		}
+	if pending != "" {
+		builder.WriteString(digestSeparator + pendingHeading)
+		builder.WriteString(pending)
 	}
 	builder.WriteString("\n</memory>")
 	return builder.String()

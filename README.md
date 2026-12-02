@@ -94,22 +94,31 @@ pending results of the last `<recall>` are delivered once and then drained, as
 `Context` does.
 
 The whole framed block, preamble included, is estimated at four bytes per token
-and kept within `maxTokens`. Only the recalled nodes are cut, at a line boundary,
-so a UTF-8 rune is never split. A heading left alone at the cut is dropped. The
-host calls it when an agent has a memory budget; without it, the host cuts the
-fixed `Context` digest instead.
+and kept within `maxTokens`. The pending results take the room first, then the
+recalled nodes fill what is left. Both are cut at a line boundary, so a UTF-8
+rune is never split, and a heading left alone at a cut is dropped. The host calls
+it when an agent has a memory budget; without it, the host cuts the fixed
+`Context` digest instead.
 
-It returns `""` for a blank message, a non-positive cap, a nil memory, or when
-nothing is recalled and nothing is pending. It also returns `""` when the framing
-alone exceeds the cap, and logs a warning with `cap_bytes` and `framing_bytes`
-(`memory: message context cap below the memory framing`), so an operator can see
-why the memory is missing. A failed recall is logged as a best-effort step and
-never fails the turn; pending results are kept for a later call in both cases.
-`Learner` inherits the method from `Curator`.
+It returns `""` for a blank message, a non-positive cap, a nil memory, when
+nothing is recalled and nothing is pending, or when the recall fails (logged as a
+best-effort step, never failing the turn). When the framing alone exceeds the
+cap, it returns `""`, keeps the pending results, and logs a warning with
+`cap_bytes` and `framing_bytes` (`memory: message context cap below the memory
+framing`), so an operator can see why the memory is missing.
 
-The pending results are guarded by a mutex, so `Context`, `ContextFor` and
-`React` may be called concurrently on one `Curator`. The token budget saturates
-instead of overflowing, so a very large `maxTokens` is still a valid cap.
+When the pending results do not all fit, the cut is logged at warning level
+(`memory: pending recall results cut to the message context cap`, with
+`kept_lines` and `total_lines`) and the pending results are drained all the same,
+so one oversized recall cannot block the session. A failed recall, unlike a cut,
+keeps the pending results for a later call. `Learner` inherits the method from
+`Curator`.
+
+The pending results are guarded by a mutex that covers every read and write of
+them (recall, pending-full check, queue, frame and drain). Logs are written after
+the lock is released. `Context`, `ContextFor` and `React` may therefore be called
+concurrently on one `Curator`. The token budget saturates instead of overflowing,
+so a very large `maxTokens` is still a valid cap.
 
 ## Further reading
 

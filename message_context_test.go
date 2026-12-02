@@ -7,6 +7,7 @@ import (
 	"math"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"unicode/utf8"
 
@@ -41,7 +42,7 @@ func messageCurator(mem contracts.Memory) (*Curator, *bytes.Buffer) {
 }
 
 func capFor(c *Curator, digest string, slack int) int {
-	return (len(c.renderFrame("", nil)) + len(digestSeparator) + len(digest) + slack) / bytesPerToken
+	return (len(c.renderFrame("", "")) + len(digestSeparator) + len(digest) + slack) / bytesPerToken
 }
 
 func TestContextForRecallsTheMessage(t *testing.T) {
@@ -118,7 +119,10 @@ func TestContextForKeepsTheMostRelevantFirstWithinTheCap(t *testing.T) {
 
 	got := c.ContextFor(context.Background(), "question", capFor(c, "## first\nthe answer", 3))
 
-	if want := c.renderFrame("## first\nthe answer", nil); got != want {
+	const want = "<memory>\nThis is your persistent memory (session · project · agent), recalled across sessions. " +
+		"Search it any time by emitting <recall>your query</recall>. Its hits arrive next turn. " +
+		"Store a durable fact with <remember>the fact</remember>.\n\n## first\nthe answer\n</memory>"
+	if got != want {
 		t.Fatalf("ContextFor = %q, want only the most relevant node %q", got, want)
 	}
 }
@@ -130,7 +134,10 @@ func TestContextForCapsTheWholeFramedBlock(t *testing.T) {
 
 	got := c.ContextFor(context.Background(), "question", limit)
 
-	if want := c.renderFrame("## t\none\ntwo", nil); got != want {
+	const want = "<memory>\nThis is your persistent memory (session · project · agent), recalled across sessions. " +
+		"Search it any time by emitting <recall>your query</recall>. Its hits arrive next turn. " +
+		"Store a durable fact with <remember>the fact</remember>.\n\n## t\none\ntwo\n</memory>"
+	if got != want {
 		t.Fatalf("ContextFor = %q, want the cut at the last whole line %q", got, want)
 	}
 	if est := (len(got) + bytesPerToken - 1) / bytesPerToken; est > limit {
@@ -330,6 +337,32 @@ func TestContextForKeepsThePendingRecallWhenTheRecallFails(t *testing.T) {
 	}
 }
 
+func TestContextForCutsAnOversizedPendingRecallAndDrainsIt(t *testing.T) {
+	body := strings.Repeat("line of pending memory\n", 250)
+	mem := newSearchMem(contracts.Node{Key: "p", Title: "earlier finding", Body: body})
+	c, logs := messageCurator(mem)
+	c.React(context.Background(), "<recall>finding</recall>")
+	mem.hits = nil
+
+	got := c.ContextFor(context.Background(), "question", 250)
+
+	if est := (len(got) + bytesPerToken - 1) / bytesPerToken; est > 250 {
+		t.Fatalf("oversized pending recall framed at %d tokens, cap 250", est)
+	}
+	if !strings.Contains(got, "## earlier finding\nline of pending memory\n") {
+		t.Fatalf("oversized pending recall not delivered from its first line: %q", got)
+	}
+	if strings.Count(got, "line of pending memory") >= 250 {
+		t.Fatalf("oversized pending recall delivered whole: %d bytes", len(got))
+	}
+	if !strings.Contains(logs.String(), "pending recall results cut") {
+		t.Fatalf("cut of the pending recall not logged: %q", logs.String())
+	}
+	if second := c.ContextFor(context.Background(), "question", 250); strings.Contains(second, "earlier finding") {
+		t.Fatalf("cut pending recall delivered again on the next call: %q", second)
+	}
+}
+
 func TestContextForRecallsWithinTheProjectScope(t *testing.T) {
 	project := contracts.ProjectKey("game")
 	mem := newSearchMem(contracts.Node{Key: "sessions/s", Title: "chat", Body: "deploy chatter"})
@@ -360,9 +393,10 @@ func TestContextForCapBelowTheFramingKeepsThePendingRecall(t *testing.T) {
 	}
 }
 
-func TestCuratorPendingIsSafeAcrossConcurrentCalls(_ *testing.T) {
+func TestCuratorPendingIsSafeAcrossConcurrentCalls(t *testing.T) {
 	mem := newSearchMem(contracts.Node{Key: "p", Title: "finding", Body: "body"})
 	c, _ := messageCurator(mem)
+	var delivered atomic.Int64
 
 	var group sync.WaitGroup
 	for range 8 {
@@ -371,10 +405,24 @@ func TestCuratorPendingIsSafeAcrossConcurrentCalls(_ *testing.T) {
 			defer group.Done()
 			for range 50 {
 				c.React(context.Background(), "<recall>finding</recall>")
-				c.ContextFor(context.Background(), "finding", 1000)
-				c.Context(context.Background())
+				if strings.Contains(c.ContextFor(context.Background(), "finding", 1000), "## results of your last <recall>") {
+					delivered.Add(1)
+				}
+				if strings.Contains(c.Context(context.Background()), "## results of your last <recall>") {
+					delivered.Add(1)
+				}
 			}
 		}()
 	}
 	group.Wait()
+
+	c.pendingMu.Lock()
+	queued := len(c.pending)
+	c.pendingMu.Unlock()
+	if queued > maxPending {
+		t.Fatalf("pending holds %d results, cap %d", queued, maxPending)
+	}
+	if delivered.Load() == 0 {
+		t.Fatal("no pending recall was delivered across the concurrent calls")
+	}
 }
