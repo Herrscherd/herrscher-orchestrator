@@ -363,17 +363,17 @@ func TestContextForCutsAnOversizedPendingRecallAndDrainsIt(t *testing.T) {
 	}
 }
 
-func oversizedPendingLineCurator(t *testing.T) (*Curator, *searchMem, *bytes.Buffer) {
+func oversizedPendingLineCurator(t *testing.T) (*Curator, *bytes.Buffer) {
 	t.Helper()
 	mem := newSearchMem(contracts.Node{Key: "p", Title: "t", Body: strings.Repeat("x", 2000)})
 	c, logs := messageCurator(mem)
 	c.React(context.Background(), "<recall>finding</recall>")
 	mem.hits = nil
-	return c, mem, logs
+	return c, logs
 }
 
 func TestContextForDropsASinglePendingLineLargerThanTheCap(t *testing.T) {
-	c, _, logs := oversizedPendingLineCurator(t)
+	c, logs := oversizedPendingLineCurator(t)
 
 	if got := c.ContextFor(context.Background(), "question", 250); got != "" {
 		t.Fatalf("single pending line larger than the cap delivered: %q", got)
@@ -384,7 +384,7 @@ func TestContextForDropsASinglePendingLineLargerThanTheCap(t *testing.T) {
 }
 
 func TestContextForDrainsAPendingRecallThatNothingFramesWithoutDelivery(t *testing.T) {
-	c, _, _ := oversizedPendingLineCurator(t)
+	c, _ := oversizedPendingLineCurator(t)
 
 	if got := c.ContextFor(context.Background(), "question", 250); got != "" {
 		t.Fatalf("ContextFor = %q, want empty", got)
