@@ -13,6 +13,7 @@ import (
 
 type searchMem struct {
 	fakeMem
+
 	queries []contracts.Query
 	hits    []contracts.Node
 	err     error
