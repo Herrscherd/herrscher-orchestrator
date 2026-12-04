@@ -37,7 +37,7 @@ no_dash_punctuation() {
 }
 
 golangci_lint=github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
-govulncheck=golang.org/x/vuln/cmd/govulncheck@v1.9.0
+govulncheck=golang.org/x/vuln/cmd/govulncheck@v1.10.0
 
 go mod tidy -diff
 go mod verify
