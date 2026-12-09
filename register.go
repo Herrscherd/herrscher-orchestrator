@@ -39,6 +39,7 @@ func init() {
 			},
 		},
 		Orchestrator: newOrchestrator,
+		Curation:     curation{},
 	})
 }
 
