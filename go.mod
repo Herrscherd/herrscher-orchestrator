@@ -4,7 +4,7 @@ go 1.27.0
 
 toolchain go1.27.3
 
-require github.com/Herrscherd/herrscher-contracts v0.73.2-0.20261209035910-1ff4ce9c37d1
+require github.com/Herrscherd/herrscher-contracts v0.74.1-0.20261209042636-1f9a52587fd8
 
 require (
 	github.com/bahlo/generic-list-go v0.2.0 // indirect
