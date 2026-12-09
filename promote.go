@@ -34,7 +34,7 @@ func (l *Learner) promoteEligible(node contracts.Node) bool {
 	if node.Meta[MetaMergedInto] != "" || node.Meta[MetaPromotedTo] != "" {
 		return false
 	}
-	if node.Kind == contracts.KindSkill && node.Meta[MetaApproved] == "" {
+	if node.Kind == contracts.KindSkill && node.Meta[contracts.MetaApproved] == "" {
 		return false
 	}
 	capturedAt, err1 := time.Parse(time.RFC3339, node.Meta[metaCapturedAt])

@@ -1,0 +1,32 @@
+[
+  {
+    "id": "cli.help.cmd.memory.restore",
+    "description": "Help of the command memory restore",
+    "other": "réactiver par sa clé un nœud de mémoire archivé (ou fusionné)"
+  },
+  {
+    "id": "cli.help.cmd.skill.approve",
+    "description": "Help of the command skill approve",
+    "other": "permettre de promouvoir une compétence apprise du périmètre privé de son agent vers le périmètre partagé du projet"
+  },
+  {
+    "id": "cli.help.param.memory.restore.key",
+    "description": "Help of the --key param of the command memory restore",
+    "other": "clé du nœud"
+  },
+  {
+    "id": "cli.help.param.memory.restore.force",
+    "description": "Help of the --force param of the command memory restore",
+    "other": "se détacher de son parent si le nœud a été fusionné"
+  },
+  {
+    "id": "cli.help.param.skill.approve.key",
+    "description": "Help of the --key param of the command skill approve",
+    "other": "clé du nœud de compétence (voir `skill list`)"
+  },
+  {
+    "id": "cli.help.param.skill.approve.revoke",
+    "description": "Help of the --revoke param of the command skill approve",
+    "other": "effacer l'approbation à la place ; une promotion déjà faite n'est pas annulée"
+  }
+]

@@ -1,0 +1,32 @@
+[
+  {
+    "id": "cli.help.cmd.memory.restore",
+    "description": "Help of the command memory restore",
+    "other": "reactivate an archived (or merged) memory node by key"
+  },
+  {
+    "id": "cli.help.cmd.skill.approve",
+    "description": "Help of the command skill approve",
+    "other": "let a learned skill be promoted from its agent's private scope to the shared project scope"
+  },
+  {
+    "id": "cli.help.param.memory.restore.key",
+    "description": "Help of the --key param of the command memory restore",
+    "other": "node key"
+  },
+  {
+    "id": "cli.help.param.memory.restore.force",
+    "description": "Help of the --force param of the command memory restore",
+    "other": "detach from its umbrella if the node was merged"
+  },
+  {
+    "id": "cli.help.param.skill.approve.key",
+    "description": "Help of the --key param of the command skill approve",
+    "other": "skill node key (see `skill list`)"
+  },
+  {
+    "id": "cli.help.param.skill.approve.revoke",
+    "description": "Help of the --revoke param of the command skill approve",
+    "other": "clear the approval instead; a promotion already made is not undone"
+  }
+]
