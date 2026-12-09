@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"embed"
+	"errors"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
@@ -50,14 +51,39 @@ func approveSkill(ctx context.Context, mem contracts.Memory, input contracts.Inp
 	key := input.Get("key")
 	if input.Bool("revoke") {
 		if err := ApproveSkill(ctx, mem, key, false); err != nil {
-			return contracts.Result{}, err
+			return contracts.Result{}, approvalFailure(err)
 		}
 		return contracts.NoticeResult(keyNotice(contracts.CodeSkillRevoked, key)), nil
 	}
 	if err := ApproveSkill(ctx, mem, key, true); err != nil {
-		return contracts.Result{}, err
+		return contracts.Result{}, approvalFailure(err)
 	}
 	return contracts.NoticeResult(keyNotice(contracts.CodeSkillApproved, key)), nil
+}
+
+const unexpectedDetail = "Detail"
+
+type unexpectedError struct {
+	cause error
+}
+
+func (e unexpectedError) Error() string {
+	return e.cause.Error()
+}
+
+func (e unexpectedError) Unwrap() error {
+	return e.cause
+}
+
+func (e unexpectedError) Notice() contracts.Notice {
+	return contracts.Notice{Code: contracts.CodeUnexpected, Args: []contracts.Arg{contracts.Text(unexpectedDetail, e.cause.Error())}}
+}
+
+func approvalFailure(err error) error {
+	if _, typed := errors.AsType[contracts.NoticeError](err); typed {
+		return err
+	}
+	return unexpectedError{cause: err}
 }
 
 func keyNotice(code contracts.Code, key string) contracts.Notice {
