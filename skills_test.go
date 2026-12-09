@@ -126,7 +126,7 @@ func TestReactSkillUpsertsInPlaceKeepingCapturedAt(t *testing.T) {
 
 	c.React(ctx, `<skill name="x">première version</skill>`)
 	approved := m.nodes["agents/a/skills/x"]
-	approved.Meta[MetaApproved] = "true"
+	approved.Meta[contracts.MetaApproved] = "true"
 	m.nodes["agents/a/skills/x"] = approved
 	c.now = func() time.Time { return time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC) }
 	c.React(ctx, `<skill name="x">seconde version</skill>`)
@@ -144,7 +144,7 @@ func TestReactSkillUpsertsInPlaceKeepingCapturedAt(t *testing.T) {
 	if n.Meta[contracts.MetaLastSeen] != "2026-06-01T00:00:00Z" {
 		t.Errorf("lastSeen = %q, want the revision time", n.Meta[contracts.MetaLastSeen])
 	}
-	if n.Meta[MetaApproved] != "" {
+	if n.Meta[contracts.MetaApproved] != "" {
 		t.Errorf("the revision kept the old approval, so a skill approved once could be rewritten into anything: %v", n.Meta)
 	}
 }
@@ -467,7 +467,7 @@ func TestPromoteEligibleGatesSkillsOnApproval(t *testing.T) {
 		"capturedAt":           "2026-01-01T00:00:00Z",
 		contracts.MetaLastSeen: "2026-06-01T00:00:00Z",
 	}
-	approved := map[string]string{MetaApproved: "true"}
+	approved := map[string]string{contracts.MetaApproved: "true"}
 	for k, v := range mature {
 		approved[k] = v
 	}
@@ -502,7 +502,7 @@ func TestApproveSkillMarksAndUnmarks(t *testing.T) {
 	if err := ApproveSkill(ctx, m, "agents/a/skills/x", true); err != nil {
 		t.Fatalf("approve: %v", err)
 	}
-	if m.nodes["agents/a/skills/x"].Meta[MetaApproved] != "true" {
+	if m.nodes["agents/a/skills/x"].Meta[contracts.MetaApproved] != "true" {
 		t.Errorf("not approved: %v", m.nodes["agents/a/skills/x"].Meta)
 	}
 	if m.nodes["agents/a/skills/x"].Body != "un corps" {
@@ -512,7 +512,7 @@ func TestApproveSkillMarksAndUnmarks(t *testing.T) {
 	if err := ApproveSkill(ctx, m, "agents/a/skills/x", false); err != nil {
 		t.Fatalf("revoke: %v", err)
 	}
-	if _, still := m.nodes["agents/a/skills/x"].Meta[MetaApproved]; still {
+	if _, still := m.nodes["agents/a/skills/x"].Meta[contracts.MetaApproved]; still {
 		t.Errorf("revoke left the mark: %v", m.nodes["agents/a/skills/x"].Meta)
 	}
 }

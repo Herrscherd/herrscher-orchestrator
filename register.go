@@ -39,7 +39,8 @@ func init() {
 			},
 		},
 		Orchestrator: newOrchestrator,
-		Curation:     curation{},
+		MemoryVerbs:  memoryVerbs(),
+		Catalog:      messages,
 	})
 }
 

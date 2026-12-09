@@ -23,10 +23,6 @@ var skillMarker = regexp.MustCompile(`(?is)<\s*skill\s+name\s*=\s*"([^"]*)"\s*>(
 const skillPreamble = ` Write down a procedure you had to work out, so a later session starts where this one ended, ` +
 	`with <skill name="short-name">the steps</skill>; re-emitting the same name revises it.`
 
-// MetaApproved is set on a skill to approve sharing it with the project's
-// agents. Set it through ApproveSkill.
-const MetaApproved = "approved"
-
 // SetLearnedSkills turns self-authored skills on or off. Off, the default,
 // leaves every skill surface inert.
 func (c *Curator) SetLearnedSkills(on bool) { c.learnedSkills = on }
@@ -216,9 +212,9 @@ func ApproveSkill(ctx context.Context, memory contracts.Memory, key string, appr
 		root.Meta = make(map[string]string)
 	}
 	if approve {
-		root.Meta[MetaApproved] = "true"
+		root.Meta[contracts.MetaApproved] = "true"
 	} else {
-		delete(root.Meta, MetaApproved)
+		delete(root.Meta, contracts.MetaApproved)
 	}
 	return memory.Record(ctx, root)
 }
