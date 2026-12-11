@@ -41,6 +41,7 @@ func init() {
 		Orchestrator: newOrchestrator,
 		MemoryVerbs:  memoryVerbs(),
 		Catalog:      messages,
+		Setup:        setupDeclaration(),
 	})
 }
 

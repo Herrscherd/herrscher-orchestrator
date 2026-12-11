@@ -28,5 +28,10 @@
     "id": "cli.help.param.skill.approve.revoke",
     "description": "Help of the --revoke param of the command skill approve",
     "other": "effacer l'approbation à la place ; une promotion déjà faite n'est pas annulée"
+  },
+  {
+    "id": "basic.setup.about",
+    "description": "Description of the basic orchestrator module",
+    "other": "délégation de tâches simple"
   }
 ]
