@@ -2,7 +2,7 @@ module github.com/Herrscherd/herrscher-orchestrator
 
 go 1.27.0
 
-toolchain go1.27.3
+toolchain go1.27.5
 
 require github.com/Herrscherd/herrscher-contracts v0.76.1-0.20261211050523-82153e0fd522
 
