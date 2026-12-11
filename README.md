@@ -27,7 +27,7 @@ The host supplies these directly. They have no environment binding.
 | `session` | the session this orchestrator runs for |
 | `memory.project` | the shared project scope |
 | `memory.agent` | the private agent scope |
-| `memory.extractor` | the registered extractor to run, if any |
+| `memory.extractor` | the registered extractor to run, if any; `default` takes the first registered one by name |
 | `memory.journal` | the call journal to extract from |
 | `memory.consolidate-every` | how often consolidation runs |
 
