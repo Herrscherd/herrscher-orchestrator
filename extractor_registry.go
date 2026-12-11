@@ -1,6 +1,13 @@
 package orchestrator
 
-import "sync"
+import (
+	"maps"
+	"slices"
+	"sync"
+)
+
+// DefaultExtractor is the memory.extractor value that takes the first registered extractor by name.
+const DefaultExtractor = "default"
 
 var (
 	extractorsMu sync.RWMutex
@@ -19,5 +26,11 @@ func RegisterExtractor(name string, extractor Extractor) {
 func lookupExtractor(name string) Extractor {
 	extractorsMu.RLock()
 	defer extractorsMu.RUnlock()
-	return extractors[name]
+	if extractor, registered := extractors[name]; registered || name != DefaultExtractor {
+		return extractor
+	}
+	if names := slices.Sorted(maps.Keys(extractors)); len(names) > 0 {
+		return extractors[names[0]]
+	}
+	return nil
 }
