@@ -48,3 +48,21 @@ func TestRegisterIgnoresUnknownExtractorName(t *testing.T) {
 		t.Fatalf("expected *Curator for an unregistered extractor name, got %T", orch)
 	}
 }
+
+func TestTheDefaultExtractorIsTheFirstRegisteredByName(t *testing.T) {
+	saved := extractors
+	t.Cleanup(func() { extractors = saved })
+	extractors = make(map[string]Extractor)
+	if got := lookupExtractor(DefaultExtractor); got != nil {
+		t.Fatalf("default extractor = %v, want none when none is registered", got)
+	}
+	first, second := &fakeExtractor{}, &fakeExtractor{}
+	RegisterExtractor("b", second)
+	RegisterExtractor("a", first)
+	if got := lookupExtractor(DefaultExtractor); got != Extractor(first) {
+		t.Fatal("the default extractor is not the first by name")
+	}
+	if got := lookupExtractor("unknown"); got != nil {
+		t.Fatalf("unknown extractor = %v, want none", got)
+	}
+}
