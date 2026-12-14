@@ -99,7 +99,7 @@ func (l *Learner) applyPromotion(ctx context.Context, node contracts.Node) error
 // a missing scope is a no-op, and a failed node does not stop the rest.
 func (l *Learner) Promote(ctx context.Context) error {
 	scope := l.scopeOf()
-	if l.promoteMinAge <= 0 || l.mem == nil || scope.Project == "" || scope.Agent == "" {
+	if l.promoteMinAge <= 0 || l.explicitProject || l.mem == nil || scope.Project == "" || scope.Agent == "" {
 		return nil
 	}
 	nodes, err := l.mem.Search(ctx, contracts.Query{})

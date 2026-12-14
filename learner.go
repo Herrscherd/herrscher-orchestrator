@@ -282,10 +282,23 @@ func (l *Learner) record(ctx context.Context, candidate Candidate) error {
 	if l.learnedSkills {
 		candidate = asLearnedSkill(candidate, scope.Agent != "")
 	}
+	if l.explicitProject {
+		return l.recordInSession(ctx, scope, candidate)
+	}
 	if candidate.Private {
 		return contracts.RecordPrivate(ctx, l.mem, scope, candidate.Node)
 	}
 	return contracts.RecordShared(ctx, l.mem, scope, candidate.Node)
+}
+
+func (l *Learner) recordInSession(ctx context.Context, scope contracts.MemoryScope, candidate Candidate) error {
+	if candidate.Private && scope.Agent != "" {
+		return contracts.RecordPrivate(ctx, l.mem, scope, candidate.Node)
+	}
+	if err := l.mem.Record(ctx, candidate.Node); err != nil {
+		return err
+	}
+	return l.mem.Links(ctx, l.session, candidate.Node.Key, contracts.RelContains)
 }
 
 // SetScope re-roots memory. It waits for a Consolidate in progress to finish, so

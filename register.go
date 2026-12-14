@@ -132,6 +132,7 @@ func newOrchestrator(_ context.Context, cfg contracts.PluginConfig, mem contract
 	curator.SetLogger(slog.Default())
 	curator.SetStaleness(window.stale, window.archive)
 	curator.SetLearnedSkills(boolSetting(cfg.Get("learned-skills"), false))
+	curator.SetExplicitProject(boolSetting(cfg.Get("memory.project-explicit"), false))
 	return curator, nil
 }
 
@@ -180,5 +181,6 @@ func configureLearner(learner *Learner, cfg contracts.PluginConfig) error {
 	learner.SetIdle(idleDays, idleHours)
 	learner.SetRawArchive(boolSetting(cfg.Get("raw-archive"), false))
 	learner.SetLearnedSkills(boolSetting(cfg.Get("learned-skills"), false))
+	learner.SetExplicitProject(boolSetting(cfg.Get("memory.project-explicit"), false))
 	return nil
 }
