@@ -52,7 +52,8 @@ type Curator struct {
 	pending   []contracts.Node
 	pendingMu sync.Mutex
 
-	learnedSkills bool
+	learnedSkills   bool
+	explicitProject bool
 
 	projectedMu sync.RWMutex
 	projected   map[string]string
@@ -113,6 +114,11 @@ func (c *Curator) SetScope(scope contracts.MemoryScope) {
 	c.scopeMu.Lock()
 	c.scope = scope
 	c.scopeMu.Unlock()
+}
+
+// SetExplicitProject keeps consolidation out of the project scope: only what the session writes itself reaches it.
+func (c *Curator) SetExplicitProject(on bool) {
+	c.explicitProject = on
 }
 
 var _ contracts.Orchestrator = (*Curator)(nil)

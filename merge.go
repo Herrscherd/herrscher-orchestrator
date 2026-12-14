@@ -66,7 +66,7 @@ func (l *Learner) merger() (Merger, bool) {
 // best-effort: a disabled pass, a nil Merger or a nil Memory is a no-op, and an
 // error in one domain does not stop the others.
 func (l *Learner) Merge(ctx context.Context) error {
-	if l.mergeMin <= 0 || l.mem == nil {
+	if l.mergeMin <= 0 || l.explicitProject || l.mem == nil {
 		return nil
 	}
 	merger, ok := l.merger()
