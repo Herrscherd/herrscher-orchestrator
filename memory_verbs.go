@@ -4,6 +4,7 @@ import (
 	"context"
 	"embed"
 	"errors"
+	"fmt"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
@@ -15,14 +16,21 @@ func memoryVerbs() []contracts.MemoryVerb {
 	return []contracts.MemoryVerb{restoreVerb(), skillApproveVerb()}
 }
 
+func declared(cmd contracts.Cmd, err error) contracts.Cmd {
+	if err != nil {
+		panic(fmt.Errorf("memory verb declaration: %w", err))
+	}
+	return cmd
+}
+
 func restoreVerb() contracts.MemoryVerb {
 	return contracts.MemoryVerb{
-		Cmd: contracts.New("memory", "restore").
+		Cmd: declared(contracts.New("memory", "restore").
 			Help("cli.help.cmd.memory.restore").
 			Param("key", "cli.help.param.memory.restore.key", true).
 			Param("force", "cli.help.param.memory.restore.force", false).
 			Access(contracts.ResourceFolder, contracts.LevelWrite).
-			Do(nil),
+			Do(nil)),
 		Run: restoreMemory,
 	}
 }
@@ -37,12 +45,12 @@ func restoreMemory(ctx context.Context, mem contracts.Memory, input contracts.In
 
 func skillApproveVerb() contracts.MemoryVerb {
 	return contracts.MemoryVerb{
-		Cmd: contracts.New("skill", "approve").
+		Cmd: declared(contracts.New("skill", "approve").
 			Help("cli.help.cmd.skill.approve").
 			Param("key", "cli.help.param.skill.approve.key", true).
 			Param("revoke", "cli.help.param.skill.approve.revoke", false).
 			Access(contracts.ResourceFolder, contracts.LevelAdmin).
-			Do(nil),
+			Do(nil)),
 		Run: approveSkill,
 	}
 }

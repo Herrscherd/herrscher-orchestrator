@@ -20,6 +20,32 @@ func TestTheOrchestratorOffersItsMemoryVerbsWithDeclaredAccess(t *testing.T) {
 	}
 }
 
+func TestTheMemoryVerbsDeclareTheirCommandPaths(t *testing.T) {
+	verbs := memoryVerbs()
+	if got := verbs[0].Cmd.Path; len(got) != 2 || got[0] != "memory" || got[1] != "restore" {
+		t.Fatalf("first verb path = %v, want [memory restore]", got)
+	}
+	if got := verbs[1].Cmd.Path; len(got) != 2 || got[0] != "skill" || got[1] != "approve" {
+		t.Fatalf("second verb path = %v, want [skill approve]", got)
+	}
+	for _, verb := range verbs {
+		if verb.Run == nil {
+			t.Fatalf("verb %v has no run", verb.Cmd.Path)
+		}
+	}
+}
+
+func TestDeclaredPanicsWhenTheDeclarationIsRefused(t *testing.T) {
+	defer func() {
+		refusal, ok := recover().(error)
+		if !ok || !errors.Is(refusal, contracts.ErrParam) {
+			t.Fatalf("declared panicked with %v, want the ErrParam refusal", refusal)
+		}
+	}()
+	declared(contracts.Cmd{}, contracts.ErrParam)
+	t.Fatal("declared returned a refused declaration")
+}
+
 func TestRestoreVerbRefusesAMergedOriginalUnlessForced(t *testing.T) {
 	ctx := context.Background()
 	mem := newRestoreMem()
