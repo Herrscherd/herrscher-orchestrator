@@ -79,13 +79,16 @@ func TestContextForFramesTheRecallAsContextDoes(t *testing.T) {
 func TestContextForMatchesContextOnTheSameNodes(t *testing.T) {
 	first := contracts.Node{Key: "a", Title: "first", Body: "the answer\nover two lines"}
 	second := contracts.Node{Key: "b", Title: "second", Body: "more"}
-	mem := newSearchMem(first, second)
+	titled := contracts.Node{Key: "c", Title: "only a title"}
+	mem := newSearchMem(first, second, titled)
 	mem.nodes["sessions/s"] = contracts.Node{Key: "sessions/s", Links: []contracts.Link{
 		{To: "a", Rel: contracts.RelContains},
 		{To: "b", Rel: contracts.RelContains},
+		{To: "c", Rel: contracts.RelContains},
 	}}
 	mem.nodes["a"] = first
 	mem.nodes["b"] = second
+	mem.nodes["c"] = titled
 	c, _ := messageCurator(mem)
 
 	want, wantNodes := c.ContextWithItems(context.Background())
@@ -97,8 +100,8 @@ func TestContextForMatchesContextOnTheSameNodes(t *testing.T) {
 	if got != want {
 		t.Fatalf("ContextFor = %q, want the Context output %q", got, want)
 	}
-	if len(wantNodes) != 2 || len(nodes) != 2 {
-		t.Fatalf("counted nodes: Context %d, ContextFor %d, want both recalled nodes counted", len(wantNodes), len(nodes))
+	if len(wantNodes) != 3 || len(nodes) != 3 {
+		t.Fatalf("counted nodes: Context %d, ContextFor %d, want the three recalled nodes counted, the title-only one included", len(wantNodes), len(nodes))
 	}
 }
 

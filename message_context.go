@@ -29,7 +29,7 @@ func (c *Curator) ContextFor(ctx context.Context, message string, maxTokens int)
 	return text
 }
 
-// ContextForWithItems is ContextFor with the nodes its block carries: a node counts once when at least one of its lines is written, even if the cap cut its remaining lines.
+// ContextForWithItems is ContextFor with the nodes its block carries: a node is written and counted once, even when the search and the pending results both return it, and it counts when at least one of its lines is written, even if the cap cut its remaining lines.
 func (c *Curator) ContextForWithItems(ctx context.Context, message string, maxTokens int) (string, []contracts.Node) {
 	message = strings.TrimSpace(message)
 	if c.mem == nil || message == "" || maxTokens <= 0 {
@@ -40,7 +40,7 @@ func (c *Curator) ContextForWithItems(ctx context.Context, message string, maxTo
 		c.logFailure("memory: message context failed", err)
 		return "", nil
 	}
-	return c.frameWithin(recalledLines(hits), tokenBudget(maxTokens))
+	return c.frameWithin(recalledLines(make(nodeSet).takeNew(hits)), tokenBudget(maxTokens))
 }
 
 func tokenBudget(maxTokens int) int {
@@ -81,6 +81,45 @@ func writtenNodes(lines []digestLine) []contracts.Node {
 		}
 	}
 	return nodes
+}
+
+type nodeSet map[string]bool
+
+func newNodeSet(nodes []contracts.Node) nodeSet {
+	set := make(nodeSet, len(nodes))
+	for _, node := range nodes {
+		set[node.Key] = true
+	}
+	return set
+}
+
+func (s nodeSet) add(node contracts.Node) bool {
+	if s[node.Key] {
+		return false
+	}
+	s[node.Key] = true
+	return true
+}
+
+func (s nodeSet) takeNew(nodes []contracts.Node) []contracts.Node {
+	var fresh []contracts.Node
+	for _, node := range nodes {
+		if s.add(node) {
+			fresh = append(fresh, node)
+		}
+	}
+	return fresh
+}
+
+func withoutNodes(lines []digestLine, nodes []contracts.Node) []digestLine {
+	written := newNodeSet(nodes)
+	var rest []digestLine
+	for _, line := range lines {
+		if !written[line.source.Key] {
+			rest = append(rest, line)
+		}
+	}
+	return rest
 }
 
 type frameReport struct {
@@ -124,6 +163,7 @@ func (c *Curator) frameLocked(lines []digestLine, limit int) (string, frameRepor
 	kept := terminatedWithin(recalled, limit-framing-len(digestSeparator+pendingHeading))
 	block := terminate(kept)
 	c.pending = nil
+	lines = withoutNodes(lines, writtenNodes(kept))
 	framed := c.renderFrame("", block)
 	fitted := joinedWithin(lines, limit-len(framed)-len(digestSeparator))
 	report := frameReport{

@@ -73,10 +73,11 @@ func (c *Curator) pendingFull() bool {
 func (c *Curator) queue(hits []contracts.Node) {
 	c.pendingMu.Lock()
 	defer c.pendingMu.Unlock()
-	if room := maxPending - len(c.pending); len(hits) > room {
-		hits = hits[:room]
+	fresh := newNodeSet(c.pending).takeNew(hits)
+	if room := maxPending - len(c.pending); len(fresh) > room {
+		fresh = fresh[:room]
 	}
-	c.pending = append(c.pending, hits...)
+	c.pending = append(c.pending, fresh...)
 }
 
 func (c *Curator) search(ctx context.Context, query string) ([]contracts.Node, error) {
@@ -106,7 +107,7 @@ func (c *Curator) takeFrame(digest string, digestNodes []contracts.Node) (string
 	defer c.pendingMu.Unlock()
 	pending := c.pending
 	c.pending = nil
-	text, pendingNodes := nodeText(pending)
+	text, pendingNodes := nodeText(newNodeSet(digestNodes).takeNew(pending))
 	return c.renderFrame(digest, text), append(digestNodes, pendingNodes...)
 }
 

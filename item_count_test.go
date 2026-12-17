@@ -68,6 +68,40 @@ func TestContextWithItemsCountsPendingResultsOnce(t *testing.T) {
 	}
 }
 
+func TestContextWithItemsWritesANodeOnceAcrossTheScopeSessionAndPending(t *testing.T) {
+	mem := newFake()
+	mem.nodes["projects/game"] = contracts.Node{Key: "projects/game", Kind: contracts.KindProject, Title: "game", Body: "the rules"}
+	mem.nodes["sessions/alpha"] = contracts.Node{Key: "sessions/alpha", Title: "session alpha", Links: []contracts.Link{{To: "projects/game"}}}
+	c := NewScoped(mem, "alpha", contracts.MemoryScope{Project: "projects/game"})
+	c.pending = []contracts.Node{mem.nodes["projects/game"]}
+
+	text, nodes := c.ContextWithItems(context.Background())
+
+	if strings.Count(text, "## game") != 1 || strings.Count(text, "the rules") != 1 {
+		t.Fatalf("project node written more than once in %q", text)
+	}
+	if len(nodes) != 2 {
+		t.Fatalf("nodes = %d, want 2: the session and the project once", len(nodes))
+	}
+}
+
+func TestContextForWritesANodeOnceWhenThePendingResultsAndTheSearchBothReturnIt(t *testing.T) {
+	pending := contracts.Node{Key: "p", Title: "pending", Body: "the result"}
+	other := contracts.Node{Key: "q", Title: "other", Body: "more"}
+	mem := newSearchMem(pending, other)
+	c, _ := messageCurator(mem)
+	c.React(context.Background(), "<recall>question</recall> <recall>question</recall>")
+
+	text, nodes := c.ContextForWithItems(context.Background(), "question", 1000)
+
+	if strings.Count(text, "## pending") != 1 || strings.Count(text, "## other") != 1 {
+		t.Fatalf("recalled nodes written more than once in %q", text)
+	}
+	if len(nodes) != 2 {
+		t.Fatalf("nodes = %d, want 2: the pending node once and other", len(nodes))
+	}
+}
+
 func TestContextForWithItemsSkipsABlankNode(t *testing.T) {
 	mem := newSearchMem(
 		contracts.Node{Key: "a", Title: "first", Body: "the answer"},

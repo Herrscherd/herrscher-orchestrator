@@ -99,8 +99,8 @@ func TestReactScopedRecallUsesRelevant(t *testing.T) {
 	ctx := context.Background()
 	c.React(ctx, "<recall>economy</recall>")
 	got := c.Context(ctx)
-	if !strings.Contains(got, "results of your last") || !strings.Contains(got, "DataStore purchases") {
-		t.Fatalf("scoped recall not surfaced: %q", got)
+	if strings.Count(got, "DataStore purchases") != 1 || !strings.Contains(got, "## economy") {
+		t.Fatalf("scoped recall not surfaced once: %q", got)
 	}
 }
 

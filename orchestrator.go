@@ -137,8 +137,9 @@ func (c *Curator) ContextWithItems(ctx context.Context) (string, []contracts.Nod
 	}
 	var builder strings.Builder
 	var written []contracts.Node
+	seen := make(nodeSet)
 	collect := func(node contracts.Node) {
-		if writeNode(&builder, node) {
+		if seen.add(node) && writeNode(&builder, node) {
 			written = append(written, node)
 		}
 	}
