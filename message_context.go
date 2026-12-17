@@ -163,7 +163,9 @@ func (c *Curator) frameLocked(lines []digestLine, limit int) (string, frameRepor
 	kept := terminatedWithin(recalled, limit-framing-len(digestSeparator+pendingHeading))
 	block := terminate(kept)
 	c.pending = nil
-	lines = withoutNodes(lines, writtenNodes(kept))
+	if len(kept) > 0 {
+		lines = withoutNodes(lines, writtenNodes(kept))
+	}
 	framed := c.renderFrame("", block)
 	fitted := joinedWithin(lines, limit-len(framed)-len(digestSeparator))
 	report := frameReport{

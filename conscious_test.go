@@ -92,15 +92,16 @@ func TestReactScopedRecallUsesRelevant(t *testing.T) {
 	mem := newFake()
 	mem.nodes["projects/game"] = contracts.Node{
 		Key: "projects/game", Kind: contracts.KindProject, Title: "game",
-		Links: []contracts.Link{{To: "facts/eco"}},
+		Links: []contracts.Link{{To: "hub"}},
 	}
+	mem.nodes["hub"] = contracts.Node{Key: "hub", Title: "hub", Links: []contracts.Link{{To: "facts/eco"}}}
 	mem.nodes["facts/eco"] = contracts.Node{Key: "facts/eco", Title: "economy", Body: "DataStore purchases"}
 	c := NewScoped(mem, "alpha", contracts.MemoryScope{Project: "projects/game"})
 	ctx := context.Background()
 	c.React(ctx, "<recall>economy</recall>")
 	got := c.Context(ctx)
-	if strings.Count(got, "DataStore purchases") != 1 || !strings.Contains(got, "## economy") {
-		t.Fatalf("scoped recall not surfaced once: %q", got)
+	if strings.Count(got, "DataStore purchases") != 1 || strings.Count(got, "## economy") != 1 || strings.Count(got, "results of your last") != 1 {
+		t.Fatalf("scoped recall two levels deep not surfaced once through the pending results: %q", got)
 	}
 }
 

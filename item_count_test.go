@@ -102,6 +102,33 @@ func TestContextForWritesANodeOnceWhenThePendingResultsAndTheSearchBothReturnIt(
 	}
 }
 
+func TestContextForWritesASearchHitReturnedTwiceOnce(t *testing.T) {
+	hit := contracts.Node{Key: "k", Title: "deploy", Body: "use the staging key"}
+	c, _ := messageCurator(newSearchMem(hit, hit))
+
+	text, nodes := c.ContextForWithItems(context.Background(), "question", 1000)
+
+	if strings.Count(text, "## deploy") != 1 || len(nodes) != 1 {
+		t.Fatalf("search hit returned twice written %d times and counted %d, want 1 and 1, in %q", strings.Count(text, "## deploy"), len(nodes), text)
+	}
+}
+
+func TestContextForDropsThePendingDuplicateBeforeBudgetingTheSearchHits(t *testing.T) {
+	const maxTokens = 400
+	pending := contracts.Node{Key: "p", Body: "fact"}
+	probe, _ := messageCurator(nil)
+	room := maxTokens*bytesPerToken - len(probe.renderFrame("", "fact\n")) - len(digestSeparator)
+	searchBody := strings.Repeat("s", room)
+	c, _ := messageCurator(newSearchMem(pending, contracts.Node{Key: "s", Body: searchBody}))
+	c.pending = []contracts.Node{pending}
+
+	text, nodes := c.ContextForWithItems(context.Background(), "question", maxTokens)
+
+	if !strings.Contains(text, searchBody) || strings.Count(text, "\nfact\n") != 1 || len(nodes) != 2 {
+		t.Fatalf("search hit that fits once the pending duplicate is dropped was cut: %d nodes, in %q", len(nodes), text)
+	}
+}
+
 func TestContextForWithItemsSkipsABlankNode(t *testing.T) {
 	mem := newSearchMem(
 		contracts.Node{Key: "a", Title: "first", Body: "the answer"},
