@@ -130,24 +130,24 @@ func (c *Curator) Context(ctx context.Context) string {
 	return text
 }
 
-// ContextWithItems is Context with the number of recalled memories its block carries, pending results included.
-func (c *Curator) ContextWithItems(ctx context.Context) (string, int) {
+// ContextWithItems is Context with the memories its block carries, pending results included.
+func (c *Curator) ContextWithItems(ctx context.Context) (string, []contracts.Node) {
 	if c.mem == nil {
-		return "", 0
+		return "", nil
 	}
 	var builder strings.Builder
-	items := 0
-	count := func(node contracts.Node) {
+	var written []contracts.Node
+	collect := func(node contracts.Node) {
 		if writeNode(&builder, node) {
-			items++
+			written = append(written, node)
 		}
 	}
-	c.recallScopedInto(ctx, count)
-	c.recallSessionInto(ctx, count)
-	return c.takeFrame(strings.TrimSpace(builder.String()), items)
+	c.recallScopedInto(ctx, collect)
+	c.recallSessionInto(ctx, collect)
+	return c.takeFrame(strings.TrimSpace(builder.String()), written)
 }
 
-func (c *Curator) recallScopedInto(ctx context.Context, count func(contracts.Node)) {
+func (c *Curator) recallScopedInto(ctx context.Context, collect func(contracts.Node)) {
 	scope := c.scopeOf()
 	if scope.Project == "" {
 		return
@@ -156,22 +156,22 @@ func (c *Curator) recallScopedInto(ctx context.Context, count func(contracts.Nod
 	if err != nil {
 		return
 	}
-	count(recalled.Root)
+	collect(recalled.Root)
 	for _, node := range recalled.Nodes {
 		if node.Kind != contracts.KindSkill {
-			count(node)
+			collect(node)
 		}
 	}
 }
 
-func (c *Curator) recallSessionInto(ctx context.Context, count func(contracts.Node)) {
+func (c *Curator) recallSessionInto(ctx context.Context, collect func(contracts.Node)) {
 	recalled, err := c.mem.Recall(ctx, c.session, 1)
 	if err != nil {
 		return
 	}
-	count(recalled.Root)
+	collect(recalled.Root)
 	for _, node := range recalled.Nodes {
-		count(node)
+		collect(node)
 	}
 }
 

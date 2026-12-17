@@ -30,15 +30,15 @@ func (c *Curator) ContextFor(ctx context.Context, message string, maxTokens int)
 }
 
 // ContextForWithItems is ContextFor with the number of recalled memories its block carries; a node cut at the line boundary does not count.
-func (c *Curator) ContextForWithItems(ctx context.Context, message string, maxTokens int) (text string, items int) {
+func (c *Curator) ContextForWithItems(ctx context.Context, message string, maxTokens int) (string, []contracts.Node) {
 	message = strings.TrimSpace(message)
 	if c.mem == nil || message == "" || maxTokens <= 0 {
-		return "", 0
+		return "", nil
 	}
 	hits, err := c.search(ctx, message)
 	if err != nil {
 		c.logFailure("memory: message context failed", err)
-		return "", 0
+		return "", nil
 	}
 	return c.frameWithin(recalledLines(hits), tokenBudget(maxTokens))
 }
@@ -53,7 +53,7 @@ func tokenBudget(maxTokens int) int {
 type digestLine struct {
 	text    string
 	heading bool
-	closes  bool
+	node    *contracts.Node
 }
 
 func recalledLines(nodes []contracts.Node) []digestLine {
@@ -69,20 +69,20 @@ func recalledLines(nodes []contracts.Node) []digestLine {
 			}
 		}
 		if len(lines) > start {
-			lines[len(lines)-1].closes = true
+			lines[len(lines)-1].node = &node
 		}
 	}
 	return lines
 }
 
-func closedNodes(lines []digestLine) int {
-	count := 0
+func closedNodes(lines []digestLine) []contracts.Node {
+	var nodes []contracts.Node
 	for _, line := range lines {
-		if line.closes {
-			count++
+		if line.node != nil {
+			nodes = append(nodes, *line.node)
 		}
 	}
-	return count
+	return nodes
 }
 
 type frameReport struct {
@@ -94,10 +94,10 @@ type frameReport struct {
 	recallAlone  int
 	recallKept   int
 	recallTotal  int
-	items        int
+	nodes        []contracts.Node
 }
 
-func (c *Curator) frameWithin(lines []digestLine, limit int) (string, int) {
+func (c *Curator) frameWithin(lines []digestLine, limit int) (string, []contracts.Node) {
 	c.pendingMu.Lock()
 	frame, report := c.frameLocked(lines, limit)
 	c.pendingMu.Unlock()
@@ -110,7 +110,7 @@ func (c *Curator) frameWithin(lines []digestLine, limit int) (string, int) {
 	if report.squeezed {
 		c.logRecallSqueezed(limit, report)
 	}
-	return frame, report.items
+	return frame, report.nodes
 }
 
 func (c *Curator) frameLocked(lines []digestLine, limit int) (string, frameReport) {
@@ -143,7 +143,7 @@ func (c *Curator) frameLocked(lines []digestLine, limit int) (string, frameRepor
 	if digest == "" && block == "" {
 		return "", report
 	}
-	report.items = closedNodes(fitted) + closedNodes(kept)
+	report.nodes = append(closedNodes(fitted), closedNodes(kept)...)
 	return c.renderFrame(digest, block), report
 }
 

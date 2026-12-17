@@ -19,10 +19,10 @@ func TestContextWithItemsCountsEachWrittenNode(t *testing.T) {
 	mem.nodes["people/empty"] = contracts.Node{Key: "people/empty", Title: "", Body: "  "}
 	ctx := context.Background()
 
-	text, items := New(mem, "alpha").ContextWithItems(ctx)
+	text, nodes := New(mem, "alpha").ContextWithItems(ctx)
 
-	if items != 3 {
-		t.Fatalf("items = %d, want 3: the session root, leo and ana; the blank node writes nothing", items)
+	if len(nodes) != 3 {
+		t.Fatalf("nodes = %d, want 3: the session root, leo and ana; the blank node writes nothing", len(nodes))
 	}
 	if want := New(mem, "alpha").Context(ctx); text != want {
 		t.Fatalf("ContextWithItems text = %q, want the Context text %q", text, want)
@@ -43,13 +43,13 @@ func TestContextWithItemsSkipsTheSkillNodes(t *testing.T) {
 	mem.nodes["skills/ds"] = contracts.Node{Key: "skills/ds", Kind: contracts.KindSkill, Title: "datastore skill", Body: "retry + session lock"}
 	scope := contracts.MemoryScope{Project: "projects/game", Agent: "agents/scripter"}
 
-	text, items := NewScoped(mem, "alpha", scope).ContextWithItems(context.Background())
+	text, nodes := NewScoped(mem, "alpha", scope).ContextWithItems(context.Background())
 
 	if strings.Contains(text, "datastore skill") {
 		t.Fatalf("a skill node reached the block: %q", text)
 	}
-	if items != 3 {
-		t.Fatalf("items = %d, want 3: the project, economy and the agent; the skill is skipped", items)
+	if len(nodes) != 3 {
+		t.Fatalf("nodes = %d, want 3: the project, economy and the agent; the skill is skipped", len(nodes))
 	}
 }
 
@@ -59,19 +59,19 @@ func TestContextWithItemsCountsPendingResultsOnce(t *testing.T) {
 	c.pending = []contracts.Node{{Key: "p1", Title: "one", Body: "x"}, {Key: "p2", Title: "two"}}
 	ctx := context.Background()
 
-	text, items := c.ContextWithItems(ctx)
-	if items != 2 || !strings.Contains(text, "## one") || !strings.Contains(text, "## two") {
-		t.Fatalf("pending items = %d in %q, want both pending results counted", items, text)
+	text, nodes := c.ContextWithItems(ctx)
+	if len(nodes) != 2 || !strings.Contains(text, "## one") || !strings.Contains(text, "## two") {
+		t.Fatalf("pending nodes = %d in %q, want both pending results counted", len(nodes), text)
 	}
-	if _, again := c.ContextWithItems(ctx); again != 0 {
-		t.Fatalf("pending results were counted again after they were delivered: %d", again)
+	if _, again := c.ContextWithItems(ctx); len(again) != 0 {
+		t.Fatalf("pending results were counted again after they were delivered: %d", len(again))
 	}
 }
 
 func TestContextWithItemsNilMemoryIsZero(t *testing.T) {
-	text, items := New(nil, "s").ContextWithItems(context.Background())
-	if text != "" || items != 0 {
-		t.Fatalf("nil-memory ContextWithItems = %q, %d, want empty and 0", text, items)
+	text, nodes := New(nil, "s").ContextWithItems(context.Background())
+	if text != "" || len(nodes) != 0 {
+		t.Fatalf("nil-memory ContextWithItems = %q, %d, want empty and 0", text, len(nodes))
 	}
 }
 
@@ -83,10 +83,10 @@ func TestContextForWithItemsCountsTheRecalledNodes(t *testing.T) {
 	)
 	c, _ := messageCurator(mem)
 
-	text, items := c.ContextForWithItems(context.Background(), "question", 1000)
+	text, nodes := c.ContextForWithItems(context.Background(), "question", 1000)
 
-	if items != 3 || !strings.Contains(text, "## third") {
-		t.Fatalf("items = %d in %q, want the three recalled nodes", items, text)
+	if len(nodes) != 3 || !strings.Contains(text, "## third") {
+		t.Fatalf("nodes = %d in %q, want the three recalled nodes", len(nodes), text)
 	}
 	if want := c.ContextFor(context.Background(), "question", 1000); text != want {
 		t.Fatalf("ContextForWithItems text = %q, want the ContextFor text %q", text, want)
@@ -100,10 +100,10 @@ func TestContextForWithItemsSkipsABlankNode(t *testing.T) {
 	)
 	c, _ := messageCurator(mem)
 
-	_, items := c.ContextForWithItems(context.Background(), "question", 1000)
+	_, nodes := c.ContextForWithItems(context.Background(), "question", 1000)
 
-	if items != 1 {
-		t.Fatalf("items = %d, want 1: the blank node writes no line", items)
+	if len(nodes) != 1 {
+		t.Fatalf("nodes = %d, want 1: the blank node writes no line", len(nodes))
 	}
 }
 
@@ -112,13 +112,13 @@ func TestContextForWithItemsDoesNotCountANodeCutAtItsLastLine(t *testing.T) {
 	c, _ := messageCurator(mem)
 	limit := capFor(c, "## t\none\ntwo", 3)
 
-	text, items := c.ContextForWithItems(context.Background(), "question", limit)
+	text, nodes := c.ContextForWithItems(context.Background(), "question", limit)
 
 	if !strings.Contains(text, "two") || strings.Contains(text, "three") {
 		t.Fatalf("setup: want the node cut after two lines, got %q", text)
 	}
-	if items != 0 {
-		t.Fatalf("items = %d, want 0: the only node is cut and does not count", items)
+	if len(nodes) != 0 {
+		t.Fatalf("nodes = %d, want 0: the only node is cut and does not count", len(nodes))
 	}
 }
 
@@ -128,13 +128,13 @@ func TestContextForWithItemsCountsOnlyTheNodesKeptWithinTheCap(t *testing.T) {
 	mem := newSearchMem(first, second)
 	c, _ := messageCurator(mem)
 
-	text, items := c.ContextForWithItems(context.Background(), "question", capFor(c, "## first\nthe answer", 3))
+	text, nodes := c.ContextForWithItems(context.Background(), "question", capFor(c, "## first\nthe answer", 3))
 
 	if strings.Contains(text, "second") {
 		t.Fatalf("setup: the second node should be cut, got %q", text)
 	}
-	if items != 1 {
-		t.Fatalf("items = %d, want 1: only the first node is whole", items)
+	if len(nodes) != 1 {
+		t.Fatalf("nodes = %d, want 1: only the first node is whole", len(nodes))
 	}
 }
 
@@ -145,23 +145,23 @@ func TestContextForWithItemsCountsPendingResultsKeptWithinTheCap(t *testing.T) {
 		{Key: "p2", Title: "two", Body: strings.Repeat("y", 200)},
 	}
 
-	text, items := c.ContextForWithItems(context.Background(), "question", capFor(c, pendingHeading+"## one\nx", 3))
+	text, nodes := c.ContextForWithItems(context.Background(), "question", capFor(c, pendingHeading+"## one\nx", 3))
 
 	if strings.Contains(text, "## two") {
 		t.Fatalf("setup: the second pending result should be cut, got %q", text)
 	}
-	if items != 1 {
-		t.Fatalf("items = %d, want 1: only the first pending result is whole", items)
+	if len(nodes) != 1 {
+		t.Fatalf("nodes = %d, want 1: only the first pending result is whole", len(nodes))
 	}
 }
 
 func TestContextForWithItemsNilMemoryOrBlankMessageIsZero(t *testing.T) {
 	ctx := context.Background()
-	if text, items := New(nil, "s").ContextForWithItems(ctx, "question", 100); text != "" || items != 0 {
-		t.Fatalf("nil-memory ContextForWithItems = %q, %d, want empty and 0", text, items)
+	if text, nodes := New(nil, "s").ContextForWithItems(ctx, "question", 100); text != "" || len(nodes) != 0 {
+		t.Fatalf("nil-memory ContextForWithItems = %q, %d, want empty and 0", text, len(nodes))
 	}
 	c, _ := messageCurator(newSearchMem(contracts.Node{Key: "a", Title: "first"}))
-	if text, items := c.ContextForWithItems(ctx, "   ", 100); text != "" || items != 0 {
-		t.Fatalf("blank-message ContextForWithItems = %q, %d, want empty and 0", text, items)
+	if text, nodes := c.ContextForWithItems(ctx, "   ", 100); text != "" || len(nodes) != 0 {
+		t.Fatalf("blank-message ContextForWithItems = %q, %d, want empty and 0", text, len(nodes))
 	}
 }

@@ -101,23 +101,24 @@ func (c *Curator) remember(ctx context.Context, fact string) {
 	c.logFailure("memory: remember failed", c.mem.Record(ctx, node))
 }
 
-func (c *Curator) takeFrame(digest string, digestItems int) (text string, items int) {
+func (c *Curator) takeFrame(digest string, digestNodes []contracts.Node) (string, []contracts.Node) {
 	c.pendingMu.Lock()
 	defer c.pendingMu.Unlock()
 	pending := c.pending
 	c.pending = nil
-	text, pendingItems := nodeText(pending)
-	return c.renderFrame(digest, text), digestItems + pendingItems
+	text, pendingNodes := nodeText(pending)
+	return c.renderFrame(digest, text), append(digestNodes, pendingNodes...)
 }
 
-func nodeText(nodes []contracts.Node) (text string, items int) {
+func nodeText(nodes []contracts.Node) (string, []contracts.Node) {
 	var builder strings.Builder
+	var written []contracts.Node
 	for _, node := range nodes {
 		if writeNode(&builder, node) {
-			items++
+			written = append(written, node)
 		}
 	}
-	return builder.String(), items
+	return builder.String(), written
 }
 
 func (c *Curator) renderFrame(digest, pending string) string {
