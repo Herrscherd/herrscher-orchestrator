@@ -25,16 +25,22 @@ var _ contracts.MessageContext = (*Curator)(nil)
 // the framing is logged as a warning and keeps the pending results for a later call; a
 // failed recall is logged as a best-effort step and never fails the turn.
 func (c *Curator) ContextFor(ctx context.Context, message string, maxTokens int) string {
+	text, _ := c.ContextForWithItems(ctx, message, maxTokens)
+	return text
+}
+
+// ContextForWithItems is ContextFor with the nodes its block carries: a node is written and counted once, even when the search and the pending results both return it, and it counts when at least one of its lines is written, even if the cap cut its remaining lines.
+func (c *Curator) ContextForWithItems(ctx context.Context, message string, maxTokens int) (string, []contracts.Node) {
 	message = strings.TrimSpace(message)
 	if c.mem == nil || message == "" || maxTokens <= 0 {
-		return ""
+		return "", nil
 	}
 	hits, err := c.search(ctx, message)
 	if err != nil {
 		c.logFailure("memory: message context failed", err)
-		return ""
+		return "", nil
 	}
-	return c.frameWithin(recalledLines(hits), tokenBudget(maxTokens))
+	return c.frameWithin(recalledLines(make(nodeSet).takeNew(hits)), tokenBudget(maxTokens))
 }
 
 func tokenBudget(maxTokens int) int {
@@ -47,21 +53,73 @@ func tokenBudget(maxTokens int) int {
 type digestLine struct {
 	text    string
 	heading bool
+	source  *contracts.Node
 }
 
 func recalledLines(nodes []contracts.Node) []digestLine {
 	var lines []digestLine
 	for _, node := range nodes {
 		if title := oneline(node.Title, maxContentChars); title != "" {
-			lines = append(lines, digestLine{text: "## " + defang(title), heading: true})
+			lines = append(lines, digestLine{text: "## " + defang(title), heading: true, source: &node})
 		}
 		if body := strings.TrimSpace(node.Body); body != "" {
 			for _, line := range strings.Split(defang(body), "\n") {
-				lines = append(lines, digestLine{text: line})
+				lines = append(lines, digestLine{text: line, source: &node})
 			}
 		}
 	}
 	return lines
+}
+
+func writtenNodes(lines []digestLine) []contracts.Node {
+	var nodes []contracts.Node
+	var last *contracts.Node
+	for _, line := range lines {
+		if line.source != last {
+			nodes = append(nodes, *line.source)
+			last = line.source
+		}
+	}
+	return nodes
+}
+
+type nodeSet map[string]bool
+
+func newNodeSet(nodes []contracts.Node) nodeSet {
+	set := make(nodeSet, len(nodes))
+	for _, node := range nodes {
+		set[node.Key] = true
+	}
+	return set
+}
+
+func (s nodeSet) add(node contracts.Node) bool {
+	if s[node.Key] {
+		return false
+	}
+	s[node.Key] = true
+	return true
+}
+
+func (s nodeSet) takeNew(nodes []contracts.Node) []contracts.Node {
+	var fresh []contracts.Node
+	for _, node := range nodes {
+		if s.add(node) {
+			fresh = append(fresh, node)
+		}
+	}
+	return fresh
+}
+
+func withoutNodes(lines []digestLine, nodes []contracts.Node) []digestLine {
+	written := newNodeSet(nodes)
+	var rest []digestLine
+	for _, line := range lines {
+		if !written[line.source.Key] {
+			rest = append(rest, line)
+		}
+	}
+	return rest
 }
 
 type frameReport struct {
@@ -73,9 +131,10 @@ type frameReport struct {
 	recallAlone  int
 	recallKept   int
 	recallTotal  int
+	written      []contracts.Node
 }
 
-func (c *Curator) frameWithin(lines []digestLine, limit int) string {
+func (c *Curator) frameWithin(lines []digestLine, limit int) (string, []contracts.Node) {
 	c.pendingMu.Lock()
 	frame, report := c.frameLocked(lines, limit)
 	c.pendingMu.Unlock()
@@ -88,7 +147,7 @@ func (c *Curator) frameWithin(lines []digestLine, limit int) string {
 	if report.squeezed {
 		c.logRecallSqueezed(limit, report)
 	}
-	return frame
+	return frame, report.written
 }
 
 func (c *Curator) frameLocked(lines []digestLine, limit int) (string, frameReport) {
@@ -104,6 +163,9 @@ func (c *Curator) frameLocked(lines []digestLine, limit int) (string, frameRepor
 	kept := terminatedWithin(recalled, limit-framing-len(digestSeparator+pendingHeading))
 	block := terminate(kept)
 	c.pending = nil
+	if len(kept) > 0 {
+		lines = withoutNodes(lines, writtenNodes(kept))
+	}
 	framed := c.renderFrame("", block)
 	fitted := joinedWithin(lines, limit-len(framed)-len(digestSeparator))
 	report := frameReport{
@@ -121,6 +183,7 @@ func (c *Curator) frameLocked(lines []digestLine, limit int) (string, frameRepor
 	if digest == "" && block == "" {
 		return "", report
 	}
+	report.written = append(writtenNodes(fitted), writtenNodes(kept)...)
 	return c.renderFrame(digest, block), report
 }
 

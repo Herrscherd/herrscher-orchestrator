@@ -121,33 +121,62 @@ func (c *Curator) SetExplicitProject(on bool) {
 	c.explicitProject = on
 }
 
-var _ contracts.Orchestrator = (*Curator)(nil)
+var (
+	_ contracts.Orchestrator   = (*Curator)(nil)
+	_ contracts.CountedContext = (*Curator)(nil)
+)
 
 // Context returns a compact background block to prepend to the next prompt, or
 // the empty string when nothing is recalled yet. It never fails the turn.
 func (c *Curator) Context(ctx context.Context) string {
+	text, _ := c.ContextWithItems(ctx)
+	return text
+}
+
+// ContextWithItems is Context with the memories its block carries, pending results included.
+func (c *Curator) ContextWithItems(ctx context.Context) (string, []contracts.Node) {
 	if c.mem == nil {
-		return ""
+		return "", nil
 	}
 	var builder strings.Builder
-	if scope := c.scopeOf(); scope.Project != "" {
-		if recalled, err := contracts.RecallScoped(ctx, c.mem, scope, 1); err == nil {
-			writeNode(&builder, recalled.Root)
-			for _, node := range recalled.Nodes {
-				if node.Kind == contracts.KindSkill {
-					continue
-				}
-				writeNode(&builder, node)
-			}
+	var written []contracts.Node
+	seen := make(nodeSet)
+	collect := func(node contracts.Node) {
+		if seen.add(node) && writeNode(&builder, node) {
+			written = append(written, node)
 		}
 	}
-	if recalled, err := c.mem.Recall(ctx, c.session, 1); err == nil {
-		writeNode(&builder, recalled.Root)
-		for _, n := range recalled.Nodes {
-			writeNode(&builder, n)
+	c.recallScopedInto(ctx, collect)
+	c.recallSessionInto(ctx, collect)
+	return c.takeFrame(strings.TrimSpace(builder.String()), written)
+}
+
+func (c *Curator) recallScopedInto(ctx context.Context, collect func(contracts.Node)) {
+	scope := c.scopeOf()
+	if scope.Project == "" {
+		return
+	}
+	recalled, err := contracts.RecallScoped(ctx, c.mem, scope, 1)
+	if err != nil {
+		return
+	}
+	collect(recalled.Root)
+	for _, node := range recalled.Nodes {
+		if node.Kind != contracts.KindSkill {
+			collect(node)
 		}
 	}
-	return c.takeFrame(strings.TrimSpace(builder.String()))
+}
+
+func (c *Curator) recallSessionInto(ctx context.Context, collect func(contracts.Node)) {
+	recalled, err := c.mem.Recall(ctx, c.session, 1)
+	if err != nil {
+		return
+	}
+	collect(recalled.Root)
+	for _, node := range recalled.Nodes {
+		collect(node)
+	}
 }
 
 var memoryTagMarkup = regexp.MustCompile(`(?i)<\s*(/?)\s*memory\s*>`)
@@ -156,14 +185,18 @@ func defang(text string) string {
 	return memoryTagMarkup.ReplaceAllString(strings.ReplaceAll(text, "→", "->"), "&lt;${1}memory&gt;")
 }
 
-func writeNode(builder *strings.Builder, node contracts.Node) {
+func writeNode(builder *strings.Builder, node contracts.Node) bool {
+	wrote := false
 	if title := oneline(node.Title, maxContentChars); title != "" {
 		fmt.Fprintf(builder, "## %s\n", defang(title))
+		wrote = true
 	}
 	if body := strings.TrimSpace(node.Body); body != "" {
 		builder.WriteString(defang(body))
 		builder.WriteByte('\n')
+		wrote = true
 	}
+	return wrote
 }
 
 // Observe records the turn on the session node as a bounded rolling transcript,

@@ -73,10 +73,11 @@ func (c *Curator) pendingFull() bool {
 func (c *Curator) queue(hits []contracts.Node) {
 	c.pendingMu.Lock()
 	defer c.pendingMu.Unlock()
-	if room := maxPending - len(c.pending); len(hits) > room {
-		hits = hits[:room]
+	fresh := newNodeSet(c.pending).takeNew(hits)
+	if room := maxPending - len(c.pending); len(fresh) > room {
+		fresh = fresh[:room]
 	}
-	c.pending = append(c.pending, hits...)
+	c.pending = append(c.pending, fresh...)
 }
 
 func (c *Curator) search(ctx context.Context, query string) ([]contracts.Node, error) {
@@ -101,20 +102,24 @@ func (c *Curator) remember(ctx context.Context, fact string) {
 	c.logFailure("memory: remember failed", c.mem.Record(ctx, node))
 }
 
-func (c *Curator) takeFrame(digest string) string {
+func (c *Curator) takeFrame(digest string, digestNodes []contracts.Node) (string, []contracts.Node) {
 	c.pendingMu.Lock()
 	defer c.pendingMu.Unlock()
 	pending := c.pending
 	c.pending = nil
-	return c.renderFrame(digest, nodeText(pending))
+	text, pendingNodes := nodeText(newNodeSet(digestNodes).takeNew(pending))
+	return c.renderFrame(digest, text), append(digestNodes, pendingNodes...)
 }
 
-func nodeText(nodes []contracts.Node) string {
+func nodeText(nodes []contracts.Node) (string, []contracts.Node) {
 	var builder strings.Builder
+	var written []contracts.Node
 	for _, node := range nodes {
-		writeNode(&builder, node)
+		if writeNode(&builder, node) {
+			written = append(written, node)
+		}
 	}
-	return builder.String()
+	return builder.String(), written
 }
 
 func (c *Curator) renderFrame(digest, pending string) string {

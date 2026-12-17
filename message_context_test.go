@@ -79,23 +79,29 @@ func TestContextForFramesTheRecallAsContextDoes(t *testing.T) {
 func TestContextForMatchesContextOnTheSameNodes(t *testing.T) {
 	first := contracts.Node{Key: "a", Title: "first", Body: "the answer\nover two lines"}
 	second := contracts.Node{Key: "b", Title: "second", Body: "more"}
-	mem := newSearchMem(first, second)
+	titled := contracts.Node{Key: "c", Title: "only a title"}
+	mem := newSearchMem(first, second, titled)
 	mem.nodes["sessions/s"] = contracts.Node{Key: "sessions/s", Links: []contracts.Link{
 		{To: "a", Rel: contracts.RelContains},
 		{To: "b", Rel: contracts.RelContains},
+		{To: "c", Rel: contracts.RelContains},
 	}}
 	mem.nodes["a"] = first
 	mem.nodes["b"] = second
+	mem.nodes["c"] = titled
 	c, _ := messageCurator(mem)
 
-	want := c.Context(context.Background())
-	got := c.ContextFor(context.Background(), "question", 1000)
+	want, wantNodes := c.ContextWithItems(context.Background())
+	got, nodes := c.ContextForWithItems(context.Background(), "question", 1000)
 
 	if !strings.Contains(want, "## second") {
 		t.Fatalf("Context recalled no node: %q", want)
 	}
 	if got != want {
 		t.Fatalf("ContextFor = %q, want the Context output %q", got, want)
+	}
+	if len(wantNodes) != 3 || len(nodes) != 3 {
+		t.Fatalf("counted nodes: Context %d, ContextFor %d, want the three recalled nodes counted, the title-only one included", len(wantNodes), len(nodes))
 	}
 }
 
@@ -117,13 +123,16 @@ func TestContextForKeepsTheMostRelevantFirstWithinTheCap(t *testing.T) {
 	mem := newSearchMem(first, second)
 	c, _ := messageCurator(mem)
 
-	got := c.ContextFor(context.Background(), "question", capFor(c, "## first\nthe answer", 3))
+	got, nodes := c.ContextForWithItems(context.Background(), "question", capFor(c, "## first\nthe answer", 3))
 
 	const want = "<memory>\nThis is your persistent memory (session · project · agent), recalled across sessions. " +
 		"Search it any time by emitting <recall>your query</recall>. Its hits arrive next turn. " +
 		"Store a durable fact with <remember>the fact</remember>.\n\n## first\nthe answer\n</memory>"
 	if got != want {
 		t.Fatalf("ContextFor = %q, want only the most relevant node %q", got, want)
+	}
+	if len(nodes) != 1 || nodes[0].Key != "a" {
+		t.Fatalf("counted nodes = %v, want only the most relevant node a", nodes)
 	}
 }
 
@@ -132,13 +141,16 @@ func TestContextForCapsTheWholeFramedBlock(t *testing.T) {
 	c, _ := messageCurator(mem)
 	limit := capFor(c, "## t\none\ntwo", 3)
 
-	got := c.ContextFor(context.Background(), "question", limit)
+	got, nodes := c.ContextForWithItems(context.Background(), "question", limit)
 
 	const want = "<memory>\nThis is your persistent memory (session · project · agent), recalled across sessions. " +
 		"Search it any time by emitting <recall>your query</recall>. Its hits arrive next turn. " +
 		"Store a durable fact with <remember>the fact</remember>.\n\n## t\none\ntwo\n</memory>"
 	if got != want {
 		t.Fatalf("ContextFor = %q, want the cut at the last whole line %q", got, want)
+	}
+	if len(nodes) != 1 {
+		t.Fatalf("nodes = %d, want 1: the node keeps its written lines and counts", len(nodes))
 	}
 	if est := (len(got) + bytesPerToken - 1) / bytesPerToken; est > limit {
 		t.Fatalf("framed block estimated at %d tokens, cap %d", est, limit)
@@ -265,8 +277,8 @@ func TestContextForEmptyMessageSearchesNothing(t *testing.T) {
 	mem := newSearchMem(contracts.Node{Key: "a", Title: "t", Body: "body"})
 	c, _ := messageCurator(mem)
 
-	if got := c.ContextFor(context.Background(), " \n\t", 100); got != "" {
-		t.Fatalf("blank message ContextFor = %q, want empty", got)
+	if got, nodes := c.ContextForWithItems(context.Background(), " \n\t", 100); got != "" || len(nodes) != 0 {
+		t.Fatalf("blank message ContextForWithItems = %q, %d nodes, want empty and 0", got, len(nodes))
 	}
 	if len(mem.queries) != 0 {
 		t.Fatalf("blank message searched %d times, want 0", len(mem.queries))
@@ -311,8 +323,8 @@ func TestContextForSearchErrorIsLoggedNotReturned(t *testing.T) {
 func TestContextForNilMemoryIsEmpty(t *testing.T) {
 	c, _ := messageCurator(nil)
 
-	if got := c.ContextFor(context.Background(), "question", 300); got != "" {
-		t.Fatalf("nil-memory ContextFor = %q, want empty", got)
+	if got, nodes := c.ContextForWithItems(context.Background(), "question", 300); got != "" || len(nodes) != 0 {
+		t.Fatalf("nil-memory ContextForWithItems = %q, %d nodes, want empty and 0", got, len(nodes))
 	}
 }
 
@@ -353,13 +365,16 @@ func TestContextForKeepsThePendingRecallWhenTheRecallFails(t *testing.T) {
 
 func TestContextForCutsAnOversizedPendingRecallAndDrainsIt(t *testing.T) {
 	body := strings.Repeat("line of pending memory\n", 250)
-	mem := newSearchMem(contracts.Node{Key: "p", Title: "earlier finding", Body: body})
+	mem := newSearchMem(contracts.Node{Key: "p", Title: "earlier finding", Body: body}, contracts.Node{Key: "q", Title: "later finding", Body: "x"})
 	c, logs := messageCurator(mem)
 	c.React(context.Background(), "<recall>finding</recall>")
 	mem.hits = nil
 
-	got := c.ContextFor(context.Background(), "question", 250)
+	got, nodes := c.ContextForWithItems(context.Background(), "question", 250)
 
+	if len(nodes) != 1 || nodes[0].Key != "p" || strings.Contains(got, "later finding") {
+		t.Fatalf("counted nodes = %v in %q, want only the cut first pending result counted", nodes, got)
+	}
 	if est := (len(got) + bytesPerToken - 1) / bytesPerToken; est > 250 {
 		t.Fatalf("oversized pending recall framed at %d tokens, cap 250", est)
 	}

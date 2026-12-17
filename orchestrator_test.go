@@ -27,12 +27,22 @@ func (f *fakeMem) Recall(_ context.Context, key string, depth int) (contracts.Su
 		return contracts.Subgraph{}, errNotFound
 	}
 	sg := contracts.Subgraph{Root: root}
-	if depth > 0 {
-		for _, l := range root.Links {
-			if child, ok := f.nodes[l.To]; ok {
+	seen := map[string]bool{key: true}
+	frontier := []contracts.Node{root}
+	for range depth {
+		var next []contracts.Node
+		for _, node := range frontier {
+			for _, l := range node.Links {
+				child, ok := f.nodes[l.To]
+				if !ok || seen[l.To] {
+					continue
+				}
+				seen[l.To] = true
 				sg.Nodes = append(sg.Nodes, child)
+				next = append(next, child)
 			}
 		}
+		frontier = next
 	}
 	return sg, nil
 }
@@ -56,8 +66,8 @@ func (*notFoundError) Error() string { return "not found" }
 
 func TestNilMemoryIsNoOp(t *testing.T) {
 	c := New(nil, "s")
-	if got := c.Context(context.Background()); got != "" {
-		t.Fatalf("nil-memory Context = %q, want empty", got)
+	if got, nodes := c.ContextWithItems(context.Background()); got != "" || len(nodes) != 0 {
+		t.Fatalf("nil-memory ContextWithItems = %q, %d nodes, want empty and 0", got, len(nodes))
 	}
 	if err := c.Observe(context.Background(), contracts.Prompt{}, "x"); err != nil {
 		t.Fatalf("nil-memory Observe = %v, want nil", err)
