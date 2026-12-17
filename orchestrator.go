@@ -122,6 +122,7 @@ func (c *Curator) SetExplicitProject(on bool) {
 }
 
 var _ contracts.Orchestrator = (*Curator)(nil)
+var _ contracts.CountedContext = (*Curator)(nil)
 
 // Context returns a compact background block to prepend to the next prompt, or
 // the empty string when nothing is recalled yet. It never fails the turn.
