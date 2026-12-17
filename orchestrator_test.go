@@ -56,8 +56,8 @@ func (*notFoundError) Error() string { return "not found" }
 
 func TestNilMemoryIsNoOp(t *testing.T) {
 	c := New(nil, "s")
-	if got := c.Context(context.Background()); got != "" {
-		t.Fatalf("nil-memory Context = %q, want empty", got)
+	if got, nodes := c.ContextWithItems(context.Background()); got != "" || len(nodes) != 0 {
+		t.Fatalf("nil-memory ContextWithItems = %q, %d nodes, want empty and 0", got, len(nodes))
 	}
 	if err := c.Observe(context.Background(), contracts.Prompt{}, "x"); err != nil {
 		t.Fatalf("nil-memory Observe = %v, want nil", err)
