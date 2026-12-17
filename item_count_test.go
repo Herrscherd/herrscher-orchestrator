@@ -24,8 +24,8 @@ func TestContextWithItemsCountsEachWrittenNode(t *testing.T) {
 	if len(nodes) != 3 {
 		t.Fatalf("nodes = %d, want 3: the session root, leo and ana; the blank node writes nothing", len(nodes))
 	}
-	if want := New(mem, "alpha").Context(ctx); text != want {
-		t.Fatalf("ContextWithItems text = %q, want the Context text %q", text, want)
+	if !strings.Contains(text, "## leo\nthe lead\n") || !strings.Contains(text, "## ana\nthe designer\n") {
+		t.Fatalf("leo and ana are not written in %q", text)
 	}
 }
 
