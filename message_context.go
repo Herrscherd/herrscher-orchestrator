@@ -30,7 +30,7 @@ func (c *Curator) ContextFor(ctx context.Context, message string, maxTokens int)
 }
 
 // ContextForWithItems is ContextFor with the number of recalled memories its block carries; a node cut at the line boundary does not count.
-func (c *Curator) ContextForWithItems(ctx context.Context, message string, maxTokens int) (string, int) {
+func (c *Curator) ContextForWithItems(ctx context.Context, message string, maxTokens int) (text string, items int) {
 	message = strings.TrimSpace(message)
 	if c.mem == nil || message == "" || maxTokens <= 0 {
 		return "", 0

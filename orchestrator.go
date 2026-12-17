@@ -142,24 +142,37 @@ func (c *Curator) ContextWithItems(ctx context.Context) (string, int) {
 			items++
 		}
 	}
-	if scope := c.scopeOf(); scope.Project != "" {
-		if recalled, err := contracts.RecallScoped(ctx, c.mem, scope, 1); err == nil {
-			count(recalled.Root)
-			for _, node := range recalled.Nodes {
-				if node.Kind == contracts.KindSkill {
-					continue
-				}
-				count(node)
-			}
-		}
-	}
-	if recalled, err := c.mem.Recall(ctx, c.session, 1); err == nil {
-		count(recalled.Root)
-		for _, n := range recalled.Nodes {
-			count(n)
-		}
-	}
+	c.recallScopedInto(ctx, count)
+	c.recallSessionInto(ctx, count)
 	return c.takeFrame(strings.TrimSpace(builder.String()), items)
+}
+
+func (c *Curator) recallScopedInto(ctx context.Context, count func(contracts.Node)) {
+	scope := c.scopeOf()
+	if scope.Project == "" {
+		return
+	}
+	recalled, err := contracts.RecallScoped(ctx, c.mem, scope, 1)
+	if err != nil {
+		return
+	}
+	count(recalled.Root)
+	for _, node := range recalled.Nodes {
+		if node.Kind != contracts.KindSkill {
+			count(node)
+		}
+	}
+}
+
+func (c *Curator) recallSessionInto(ctx context.Context, count func(contracts.Node)) {
+	recalled, err := c.mem.Recall(ctx, c.session, 1)
+	if err != nil {
+		return
+	}
+	count(recalled.Root)
+	for _, node := range recalled.Nodes {
+		count(node)
+	}
 }
 
 var memoryTagMarkup = regexp.MustCompile(`(?i)<\s*(/?)\s*memory\s*>`)
