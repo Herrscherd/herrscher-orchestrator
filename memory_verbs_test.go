@@ -9,7 +9,7 @@ import (
 )
 
 func lendOver(mem contracts.Memory) contracts.MemoryLender {
-	return func(ctx context.Context, use func(contracts.Memory) (contracts.Result, error)) (contracts.Result, error) {
+	return func(_ context.Context, use func(contracts.Memory) (contracts.Result, error)) (contracts.Result, error) {
 		return use(mem)
 	}
 }
@@ -21,8 +21,8 @@ func mountedMemoryTree(t *testing.T, lend contracts.MemoryLender) *contracts.Tre
 		t.Fatalf("declaring the memory commands: %v", err)
 	}
 	var tree contracts.Tree
-	for _, family := range families {
-		if err := tree.Insert(contracts.PluginRoot(), family); err != nil {
+	for index := range families {
+		if err := tree.Insert(contracts.PluginRoot(), families[index]); err != nil {
 			t.Fatalf("mounting the memory commands: %v", err)
 		}
 	}
@@ -63,7 +63,7 @@ func TestMemoryCommandsBorrowTheMemoryThroughTheLender(t *testing.T) {
 	mem := newRestoreMem()
 	mem.nodes["facts/x"] = contracts.Node{Key: "facts/x"}
 	lends := 0
-	lend := func(ctx context.Context, use func(contracts.Memory) (contracts.Result, error)) (contracts.Result, error) {
+	lend := func(_ context.Context, use func(contracts.Memory) (contracts.Result, error)) (contracts.Result, error) {
 		lends++
 		return use(mem)
 	}
