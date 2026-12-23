@@ -12,26 +12,47 @@ import (
 //go:embed en.json fr.json
 var messages embed.FS
 
-func memoryVerbs() []contracts.MemoryVerb {
-	return []contracts.MemoryVerb{restoreVerb(), skillApproveVerb()}
-}
-
-func declared(cmd contracts.Cmd, err error) contracts.Cmd {
+func memoryCommands(lend contracts.MemoryLender) ([]contracts.FamilyNode, error) {
+	names, err := parseNames("memory", "restore", "skill", "approve")
 	if err != nil {
-		panic(fmt.Errorf("memory verb declaration: %w", err))
+		return nil, err
 	}
-	return cmd
+	memory, restore, skill, approve := names[0], names[1], names[2], names[3]
+	return []contracts.FamilyNode{
+		contracts.Family(memory, contracts.RoleOperator,
+			contracts.Leaf(restore, contracts.EffectWrite, lent(lend, restoreMemory)).
+				Help("cli.help.cmd.memory.restore").
+				Param("key", "cli.help.param.memory.restore.key", true).
+				Param("force", "cli.help.param.memory.restore.force", false).
+				Access(contracts.ResourceFolder)),
+		contracts.Family(skill, contracts.RoleOperator,
+			contracts.Leaf(approve, contracts.EffectAdmin, lent(lend, approveSkill)).
+				Help("cli.help.cmd.skill.approve").
+				Param("key", "cli.help.param.skill.approve.key", true).
+				Param("revoke", "cli.help.param.skill.approve.revoke", false).
+				Access(contracts.ResourceFolder)),
+	}, nil
 }
 
-func restoreVerb() contracts.MemoryVerb {
-	return contracts.MemoryVerb{
-		Cmd: declared(contracts.New("memory", "restore").
-			Help("cli.help.cmd.memory.restore").
-			Param("key", "cli.help.param.memory.restore.key", true).
-			Param("force", "cli.help.param.memory.restore.force", false).
-			Access(contracts.ResourceFolder, contracts.LevelWrite).
-			Do(nil)),
-		Run: restoreMemory,
+func parseNames(texts ...string) ([]contracts.Name, error) {
+	names := make([]contracts.Name, 0, len(texts))
+	for _, text := range texts {
+		name, err := contracts.ParseName(text)
+		if err != nil {
+			return nil, fmt.Errorf("memory command name %q: %w", text, err)
+		}
+		names = append(names, name)
+	}
+	return names, nil
+}
+
+type memoryRun func(context.Context, contracts.Memory, contracts.Input) (contracts.Result, error)
+
+func lent(lend contracts.MemoryLender, run memoryRun) func(context.Context, contracts.Input) (contracts.Result, error) {
+	return func(ctx context.Context, input contracts.Input) (contracts.Result, error) {
+		return lend(ctx, func(mem contracts.Memory) (contracts.Result, error) {
+			return run(ctx, mem, input)
+		})
 	}
 }
 
@@ -41,18 +62,6 @@ func restoreMemory(ctx context.Context, mem contracts.Memory, input contracts.In
 		return contracts.Result{}, err
 	}
 	return contracts.NoticeResult(keyNotice(contracts.CodeMemoryRestored, key)), nil
-}
-
-func skillApproveVerb() contracts.MemoryVerb {
-	return contracts.MemoryVerb{
-		Cmd: declared(contracts.New("skill", "approve").
-			Help("cli.help.cmd.skill.approve").
-			Param("key", "cli.help.param.skill.approve.key", true).
-			Param("revoke", "cli.help.param.skill.approve.revoke", false).
-			Access(contracts.ResourceFolder, contracts.LevelAdmin).
-			Do(nil)),
-		Run: approveSkill,
-	}
 }
 
 func approveSkill(ctx context.Context, mem contracts.Memory, input contracts.Input) (contracts.Result, error) {

@@ -8,57 +8,87 @@ import (
 	contracts "github.com/Herrscherd/herrscher-contracts"
 )
 
-func TestTheOrchestratorOffersItsMemoryVerbsWithDeclaredAccess(t *testing.T) {
-	verbs := memoryVerbs()
-	if len(verbs) != 2 {
-		t.Fatalf("memoryVerbs() = %d verbs, want restore and skill approve", len(verbs))
-	}
-	for _, verb := range verbs {
-		if !verb.Cmd.Access.Valid() {
-			t.Fatalf("verb %v declares no valid access", verb.Cmd.Path)
-		}
+func lendOver(mem contracts.Memory) contracts.MemoryLender {
+	return func(_ context.Context, use func(contracts.Memory) (contracts.Result, error)) (contracts.Result, error) {
+		return use(mem)
 	}
 }
 
-func TestTheMemoryVerbsDeclareTheirCommandPaths(t *testing.T) {
-	verbs := memoryVerbs()
-	if got := verbs[0].Cmd.Path; len(got) != 2 || got[0] != "memory" || got[1] != "restore" {
-		t.Fatalf("first verb path = %v, want [memory restore]", got)
+func mountedMemoryTree(t *testing.T, lend contracts.MemoryLender) *contracts.Tree {
+	t.Helper()
+	families, err := memoryCommands(lend)
+	if err != nil {
+		t.Fatalf("declaring the memory commands: %v", err)
 	}
-	if got := verbs[1].Cmd.Path; len(got) != 2 || got[0] != "skill" || got[1] != "approve" {
-		t.Fatalf("second verb path = %v, want [skill approve]", got)
-	}
-	for _, verb := range verbs {
-		if verb.Run == nil {
-			t.Fatalf("verb %v has no run", verb.Cmd.Path)
+	var tree contracts.Tree
+	for index := range families {
+		if err := tree.Insert(contracts.PluginRoot(), families[index]); err != nil {
+			t.Fatalf("mounting the memory commands: %v", err)
 		}
+	}
+	return &tree
+}
+
+func leafAt(t *testing.T, tree *contracts.Tree, family, command string) contracts.MountedLeaf {
+	t.Helper()
+	leaf, rest, ok := tree.Lookup([]string{family, command})
+	if !ok || len(rest) != 0 {
+		t.Fatalf("no command %s %s", family, command)
+	}
+	return leaf
+}
+
+func TestMemoryCommandsDeclareTheirFamiliesAndPaths(t *testing.T) {
+	tree := mountedMemoryTree(t, lendOver(newRestoreMem()))
+	leafAt(t, tree, "memory", "restore")
+	leafAt(t, tree, "skill", "approve")
+}
+
+func TestMemoryCommandsDeclareTheirEffectsAndFolder(t *testing.T) {
+	tree := mountedMemoryTree(t, lendOver(newRestoreMem()))
+	restore := leafAt(t, tree, "memory", "restore").Facts()
+	if restore.Effect != contracts.EffectWrite || restore.Resource != contracts.ResourceFolder {
+		t.Fatalf("memory restore declares effect %v on %v, want write on the folder", restore.Effect, restore.Resource)
+	}
+	approve := leafAt(t, tree, "skill", "approve").Facts()
+	if approve.Effect != contracts.EffectAdmin || approve.Resource != contracts.ResourceFolder {
+		t.Fatalf("skill approve declares effect %v on %v, want admin on the folder", approve.Effect, approve.Resource)
+	}
+	if approve.Sessions != contracts.SessionNever {
+		t.Fatalf("skill approve sessions = %v, want never, as an admin command under the plugin root", approve.Sessions)
 	}
 }
 
-func TestDeclaredPanicsWhenTheDeclarationIsRefused(t *testing.T) {
-	defer func() {
-		refusal, ok := recover().(error)
-		if !ok || !errors.Is(refusal, contracts.ErrParam) {
-			t.Fatalf("declared panicked with %v, want the ErrParam refusal", refusal)
-		}
-	}()
-	declared(contracts.Cmd{}, contracts.ErrParam)
-	t.Fatal("declared returned a refused declaration")
+func TestMemoryCommandsBorrowTheMemoryThroughTheLender(t *testing.T) {
+	mem := newRestoreMem()
+	mem.nodes["facts/x"] = contracts.Node{Key: "facts/x"}
+	lends := 0
+	lend := func(_ context.Context, use func(contracts.Memory) (contracts.Result, error)) (contracts.Result, error) {
+		lends++
+		return use(mem)
+	}
+	tree := mountedMemoryTree(t, lend)
+	if _, err := leafAt(t, tree, "memory", "restore").Exec(context.Background(), contracts.Input{Args: map[string]string{"key": "facts/x"}}); err != nil {
+		t.Fatal(err)
+	}
+	if lends != 1 {
+		t.Fatalf("the lender was called %d times, want once per run", lends)
+	}
 }
 
-func TestRestoreVerbRefusesAMergedOriginalUnlessForced(t *testing.T) {
+func TestRestoreRefusesAMergedOriginalUnlessForced(t *testing.T) {
 	ctx := context.Background()
 	mem := newRestoreMem()
 	mem.nodes["facts/x"] = contracts.Node{Key: "facts/x", Meta: map[string]string{
 		contracts.MetaState: contracts.StateArchived,
 		MetaMergedInto:      "facts/umbrella",
 	}}
-	restore := restoreVerb().Run
+	restore := leafAt(t, mountedMemoryTree(t, lendOver(mem)), "memory", "restore")
 
-	if _, err := restore(ctx, mem, contracts.Input{Args: map[string]string{"key": "facts/x"}}); !errors.Is(err, ErrMergedOriginal) {
+	if _, err := restore.Exec(ctx, contracts.Input{Args: map[string]string{"key": "facts/x"}}); !errors.Is(err, ErrMergedOriginal) {
 		t.Fatalf("restore without force = %v, want ErrMergedOriginal", err)
 	}
-	result, err := restore(ctx, mem, contracts.Input{Args: map[string]string{"key": "facts/x", "force": "true"}})
+	result, err := restore.Exec(ctx, contracts.Input{Args: map[string]string{"key": "facts/x", "force": "true"}})
 	if err != nil {
 		t.Fatalf("restore with force = %v, want it to detach the original", err)
 	}
@@ -66,14 +96,7 @@ func TestRestoreVerbRefusesAMergedOriginalUnlessForced(t *testing.T) {
 		t.Fatalf("restore replied %v, want the memory.restored notice", result)
 	}
 	if mem.nodes["facts/x"].Meta[MetaMergedInto] != "" {
-		t.Fatal("forced restore through the verb left MetaMergedInto set")
-	}
-}
-
-func TestSkillApproveVerbDeclaresAdminAccessOnTheFolder(t *testing.T) {
-	access := skillApproveVerb().Cmd.Access
-	if access.Resource != contracts.ResourceFolder || access.Level != contracts.LevelAdmin {
-		t.Fatalf("skill approve declares %+v, want the folder at admin level", access)
+		t.Fatal("forced restore through the command left MetaMergedInto set")
 	}
 }
 
@@ -109,7 +132,8 @@ func TestApprovalFailureKeepsAnExistingNotice(t *testing.T) {
 
 func TestSkillApproveFailureTravelsAsAnUnexpectedNotice(t *testing.T) {
 	mem := recallFailingMemory{err: errors.New("store locked")}
-	_, err := skillApproveVerb().Run(context.Background(), mem, contracts.Input{Args: map[string]string{"key": "skills/x"}})
+	approve := leafAt(t, mountedMemoryTree(t, lendOver(mem)), "skill", "approve")
+	_, err := approve.Exec(context.Background(), contracts.Input{Args: map[string]string{"key": "skills/x"}})
 	noticed, ok := errors.AsType[contracts.NoticeError](err)
 	if !ok {
 		t.Fatal("a skill approval failure must be a NoticeError")
@@ -119,16 +143,16 @@ func TestSkillApproveFailureTravelsAsAnUnexpectedNotice(t *testing.T) {
 	}
 }
 
-func TestSkillApproveVerbIsReadBackByTheApprovedMeta(t *testing.T) {
+func TestSkillApproveIsReadBackByTheApprovedMeta(t *testing.T) {
 	ctx := context.Background()
 	mem := newRestoreMem()
 	mem.nodes["skills/x"] = contracts.Node{Key: "skills/x", Kind: contracts.KindSkill}
-	approve := skillApproveVerb().Run
+	approve := leafAt(t, mountedMemoryTree(t, lendOver(mem)), "skill", "approve")
 
 	if mem.nodes["skills/x"].Meta[contracts.MetaApproved] != "" {
 		t.Fatal("a skill nobody approved reads as approved")
 	}
-	result, err := approve(ctx, mem, contracts.Input{Args: map[string]string{"key": "skills/x"}})
+	result, err := approve.Exec(ctx, contracts.Input{Args: map[string]string{"key": "skills/x"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +162,7 @@ func TestSkillApproveVerbIsReadBackByTheApprovedMeta(t *testing.T) {
 	if mem.nodes["skills/x"].Meta[contracts.MetaApproved] == "" {
 		t.Fatal("an approved skill reads as not approved")
 	}
-	result, err = approve(ctx, mem, contracts.Input{Args: map[string]string{"key": "skills/x", "revoke": "true"}})
+	result, err = approve.Exec(ctx, contracts.Input{Args: map[string]string{"key": "skills/x", "revoke": "true"}})
 	if err != nil {
 		t.Fatal(err)
 	}

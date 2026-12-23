@@ -38,10 +38,10 @@ func init() {
 				{Key: "learned-skills", Env: "MEMORY_LEARNED_SKILLS", Help: `when true/1/on/yes, the agent may write its own skills with <skill name="...">, the host projects them into the session worktree as SKILL.md, and using one keeps it alive; sharing one with the project's other agents still needs an explicit approval (default off)`, Required: false},
 			},
 		},
-		Orchestrator: newOrchestrator,
-		MemoryVerbs:  memoryVerbs(),
-		Catalog:      messages,
-		Setup:        setupDeclaration(),
+		Orchestrator:   newOrchestrator,
+		MemoryCommands: memoryCommands,
+		Catalog:        messages,
+		Setup:          setupDeclaration(),
 	})
 }
 
