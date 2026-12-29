@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
 // Sweep re-derives each node's lifecycle state from its last-seen time and
@@ -14,7 +14,7 @@ func (c *Curator) Sweep(ctx context.Context) error {
 	if c.mem == nil {
 		return nil
 	}
-	nodes, err := c.mem.Search(ctx, contracts.Query{IncludeArchived: true})
+	nodes, err := c.mem.Search(ctx, memory.Query{IncludeArchived: true})
 	if err != nil {
 		return err
 	}
@@ -28,7 +28,7 @@ func (c *Curator) Sweep(ctx context.Context) error {
 	return firstErr
 }
 
-func (c *Curator) sweepNode(ctx context.Context, node contracts.Node, now time.Time) error {
+func (c *Curator) sweepNode(ctx context.Context, node memory.Node, now time.Time) error {
 	if node.Meta[MetaMergedInto] != "" || node.Kind == ReportKind {
 		return nil
 	}
@@ -41,10 +41,10 @@ func (c *Curator) sweepNode(ctx context.Context, node contracts.Node, now time.T
 		c.log.Warn("sweep skipped a node with an unreadable last-seen stamp", "key", node.Key, "stamp", stamp, "error", err)
 		return nil
 	}
-	next := contracts.NextState(lastSeen, now, c.staleAfter, c.archiveAfter)
-	cur := node.Meta[contracts.MetaState]
+	next := memory.NextState(lastSeen, now, c.staleAfter, c.archiveAfter)
+	cur := node.Meta[memory.MetaState]
 	if cur == "" {
-		cur = contracts.StateActive
+		cur = memory.StateActive
 	}
 	if next == cur {
 		return nil
@@ -52,9 +52,9 @@ func (c *Curator) sweepNode(ctx context.Context, node contracts.Node, now time.T
 	if node.Meta == nil {
 		node.Meta = make(map[string]string)
 	}
-	node.Meta[contracts.MetaState] = next
-	if node.Meta[contracts.MetaLastSeen] == "" {
-		node.Meta[contracts.MetaLastSeen] = stamp
+	node.Meta[memory.MetaState] = next
+	if node.Meta[memory.MetaLastSeen] == "" {
+		node.Meta[memory.MetaLastSeen] = stamp
 	}
 	if err := c.mem.Record(ctx, node); err != nil {
 		return err
@@ -63,8 +63,8 @@ func (c *Curator) sweepNode(ctx context.Context, node contracts.Node, now time.T
 	return nil
 }
 
-func lastSeenStamp(node contracts.Node) string {
-	if stamp := node.Meta[contracts.MetaLastSeen]; stamp != "" {
+func lastSeenStamp(node memory.Node) string {
+	if stamp := node.Meta[memory.MetaLastSeen]; stamp != "" {
 		return stamp
 	}
 	return node.Meta[metaCapturedAt]

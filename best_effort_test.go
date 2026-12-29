@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
 var errBoom = errors.New("boom")
@@ -20,7 +21,7 @@ type recordFailMem struct {
 	*fakeMem
 }
 
-func (m recordFailMem) Record(context.Context, contracts.Node) error {
+func (m recordFailMem) Record(context.Context, memory.Node) error {
 	return errBoom
 }
 
@@ -49,7 +50,7 @@ func TestRememberLogsAFailedRecordWithoutFailingTheTurn(t *testing.T) {
 func TestRestoreReturnsAFailedUnlink(t *testing.T) {
 	t.Parallel()
 	mem := newRestoreMem()
-	mem.nodes["fragment"] = contracts.Node{Key: "fragment", Meta: map[string]string{MetaMergedInto: "umbrella"}}
+	mem.nodes["fragment"] = memory.Node{Key: "fragment", Meta: map[string]string{MetaMergedInto: "umbrella"}}
 
 	_, err := Restore(context.Background(), unlinkFailMem{mem}, "fragment", Force(true))
 	if !errors.Is(err, errBoom) {
@@ -75,7 +76,7 @@ func TestIntSettingDefaultsWhenUnsetAndReportsInvalidValues(t *testing.T) {
 func TestApproveSkillRejectsANodeThatIsNotASkill(t *testing.T) {
 	t.Parallel()
 	m := newSkillMem()
-	m.recalls["agents/a/skills/x"] = contracts.Subgraph{Root: contracts.Node{Key: "agents/a/skills/x", Kind: contracts.KindDecision}}
+	m.recalls["agents/a/skills/x"] = memory.Subgraph{Root: memory.Node{Key: "agents/a/skills/x", Kind: memory.KindDecision}}
 
 	err := ApproveSkill(context.Background(), m, "agents/a/skills/x", true)
 	if !errors.Is(err, ErrNotSkill) {
@@ -103,7 +104,7 @@ func (j stubJournal) Stat() (fs.FileInfo, error) { return nil, errBoom }
 
 func journalLearner(journal string) (*Learner, *bytes.Buffer) {
 	var logs bytes.Buffer
-	l := NewLearner(newFake(), "s", contracts.MemoryScope{}, plainExt{}, journal, 0)
+	l := NewLearner(newFake(), "s", memory.Scope{}, plainExt{}, journal, 0)
 	l.SetLogger(slog.New(slog.NewTextHandler(&logs, nil)))
 	return l, &logs
 }

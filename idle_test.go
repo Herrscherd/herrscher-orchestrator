@@ -8,10 +8,11 @@ import (
 	"time"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
 func idleLearner(days, hours int) *Learner {
-	l := NewLearner(nil, "s", contracts.MemoryScope{}, nil, "", 0)
+	l := NewLearner(nil, "s", memory.Scope{}, nil, "", 0)
 	l.SetIdle(days, hours)
 	return l
 }
@@ -100,7 +101,7 @@ func (c *fakeClock) now() time.Time      { return c.t }
 func (c *fakeClock) add(d time.Duration) { c.t = c.t.Add(d) }
 
 func TestConsolidateStampsLastRun(t *testing.T) {
-	l := NewLearner(nil, "s", contracts.MemoryScope{}, nil, "", 0)
+	l := NewLearner(nil, "s", memory.Scope{}, nil, "", 0)
 	clk := &fakeClock{t: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
 	l.now = clk.now
 
@@ -124,7 +125,7 @@ func TestConsolidateStampsLastRun(t *testing.T) {
 }
 
 func TestObserveStampsLastActivity(t *testing.T) {
-	l := NewLearner(nil, "s", contracts.MemoryScope{}, nil, "", 0)
+	l := NewLearner(nil, "s", memory.Scope{}, nil, "", 0)
 	clk := &fakeClock{t: time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)}
 	l.now = clk.now
 
@@ -146,7 +147,7 @@ func TestObserveStampsLastActivity(t *testing.T) {
 
 func TestConcurrentObserveAndConsolidateIsRaceFree(t *testing.T) {
 	mem := &mergeMem{}
-	l := NewLearner(mem, "s", contracts.MemoryScope{}, plainExt{}, "", 1)
+	l := NewLearner(mem, "s", memory.Scope{}, plainExt{}, "", 1)
 	l.SetIdle(1, 1)
 
 	var wg sync.WaitGroup
@@ -188,7 +189,7 @@ func (b blockExt) Extract(context.Context, string, string) ([]Candidate, error) 
 
 func TestObserveDoesNotBlockDuringIdleConsolidate(t *testing.T) {
 	ext := blockExt{entered: make(chan struct{}), release: make(chan struct{})}
-	l := NewLearner(&mergeMem{}, "s", contracts.MemoryScope{}, ext, "", 0)
+	l := NewLearner(&mergeMem{}, "s", memory.Scope{}, ext, "", 0)
 
 	consolidated := make(chan error, 1)
 	go func() { consolidated <- l.Consolidate(context.Background()) }()
@@ -234,7 +235,7 @@ func (c *countExt) count() int {
 
 func idleTickLearner(days int, now time.Time) (*Learner, *countExt) {
 	ext := &countExt{}
-	l := NewLearner(&mergeMem{}, "s", contracts.MemoryScope{}, ext, "", 0)
+	l := NewLearner(&mergeMem{}, "s", memory.Scope{}, ext, "", 0)
 	l.SetIdle(days, 2)
 	l.now = func() time.Time { return now }
 	return l, ext

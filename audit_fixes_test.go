@@ -7,26 +7,26 @@ import (
 	"testing"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
 type archiveAwareMem struct {
-	live     []contracts.Node
-	archived []contracts.Node
-	records  []contracts.Node
+	live     []memory.Node
+	archived []memory.Node
+	records  []memory.Node
 }
 
-func (m *archiveAwareMem) Record(_ context.Context, n contracts.Node) error {
+func (m *archiveAwareMem) Record(_ context.Context, n memory.Node) error {
 	m.records = append(m.records, n)
 	return nil
 }
 
-func (m *archiveAwareMem) Recall(_ context.Context, key string, _ int) (contracts.Subgraph, error) {
-	return contracts.Subgraph{Root: contracts.Node{Key: key}}, nil
+func (m *archiveAwareMem) Recall(_ context.Context, key string, _ int) (memory.Subgraph, error) {
+	return memory.Subgraph{Root: memory.Node{Key: key}}, nil
 }
 
-func (m *archiveAwareMem) Search(_ context.Context, q contracts.Query) ([]contracts.Node, error) {
-	out := append([]contracts.Node{}, m.live...)
+func (m *archiveAwareMem) Search(_ context.Context, q memory.Query) ([]memory.Node, error) {
+	out := append([]memory.Node{}, m.live...)
 	if q.IncludeArchived {
 		out = append(out, m.archived...)
 	}
@@ -39,13 +39,13 @@ func (m *archiveAwareMem) Close() error                                        {
 func TestMergeSkipsStructuralKinds(t *testing.T) {
 	cases := []struct {
 		name string
-		kind contracts.NodeKind
+		kind memory.NodeKind
 		want bool
 	}{
 		{"report", ReportKind, false},
-		{"session", contracts.KindSession, false},
-		{"transcript", contracts.KindTranscript, false},
-		{"decision", contracts.KindDecision, true},
+		{"session", memory.KindSession, false},
+		{"transcript", memory.KindTranscript, false},
+		{"decision", memory.KindDecision, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -63,10 +63,10 @@ func TestMergeNeverOffersStructuralKindsToMerger(t *testing.T) {
 	report := stale("reports/1", "d")
 	report.Kind = ReportKind
 	session := stale("sessions/s", "d")
-	session.Kind = contracts.KindSession
+	session.Kind = memory.KindSession
 	raw := stale("raw/s/1-1", "d")
-	raw.Kind = contracts.KindTranscript
-	mem := &mergeMem{nodes: []contracts.Node{report, session, raw}}
+	raw.Kind = memory.KindTranscript
+	mem := &mergeMem{nodes: []memory.Node{report, session, raw}}
 	f := &fakeMerger{}
 	l := learnerWith(mem, f, 2, 40)
 	if err := l.Merge(context.Background()); err != nil {
@@ -78,15 +78,15 @@ func TestMergeNeverOffersStructuralKindsToMerger(t *testing.T) {
 }
 
 func TestMergeRejectsUmbrellaCollidingWithArchivedKey(t *testing.T) {
-	archived := contracts.Node{Key: "facts/u", Body: "original archived body", Meta: map[string]string{
-		contracts.MetaState: contracts.StateArchived,
+	archived := memory.Node{Key: "facts/u", Body: "original archived body", Meta: map[string]string{
+		memory.MetaState: memory.StateArchived,
 	}}
 	mem := &archiveAwareMem{
-		live:     []contracts.Node{stale("facts/a", "d"), stale("facts/b", "d")},
-		archived: []contracts.Node{archived},
+		live:     []memory.Node{stale("facts/a", "d"), stale("facts/b", "d")},
+		archived: []memory.Node{archived},
 	}
 	f := &fakeMerger{result: []Umbrella{{
-		Node:   contracts.Node{Key: "facts/u", Body: "umbrella"},
+		Node:   memory.Node{Key: "facts/u", Body: "umbrella"},
 		Merged: []string{"facts/a", "facts/b"},
 	}}}
 	l := learnerWith(mem, f, 2, 40)
@@ -101,18 +101,18 @@ func TestMergeRejectsUmbrellaCollidingWithArchivedKey(t *testing.T) {
 }
 
 func TestValidUmbrellaRejectsDuplicateMergedKeys(t *testing.T) {
-	byKey := map[string]contracts.Node{"facts/a": stale("facts/a", "d")}
+	byKey := map[string]memory.Node{"facts/a": stale("facts/a", "d")}
 	l := learnerWith(nil, plainExt{}, 2, 40)
-	u := Umbrella{Node: contracts.Node{Key: "facts/u", Body: "b"}, Merged: []string{"facts/a", "facts/a"}}
+	u := Umbrella{Node: memory.Node{Key: "facts/u", Body: "b"}, Merged: []string{"facts/a", "facts/a"}}
 	if l.validUmbrella(u, byKey, make(map[string]bool)) {
 		t.Fatal("an umbrella over one repeated original must be rejected")
 	}
 }
 
 func TestPromoteSkipsCuratedSharedNode(t *testing.T) {
-	orig := promoNode("agents/a/skills/x", contracts.StateActive, 20)
+	orig := promoNode("agents/a/skills/x", memory.StateActive, 20)
 	orig.Body = "private note"
-	mem := &curatedMem{mergeMem: mergeMem{nodes: []contracts.Node{orig}}, curated: map[string]contracts.Node{
+	mem := &curatedMem{mergeMem: mergeMem{nodes: []memory.Node{orig}}, curated: map[string]memory.Node{
 		"projects/p/skills/x": {Key: "projects/p/skills/x", Body: "curated shared fact"},
 	}}
 	l := promoteLearner(mem, 10)
@@ -127,9 +127,9 @@ func TestPromoteSkipsCuratedSharedNode(t *testing.T) {
 }
 
 func TestPromoteOverwritesItsOwnEarlierCopy(t *testing.T) {
-	orig := promoNode("agents/a/skills/x", contracts.StateActive, 20)
+	orig := promoNode("agents/a/skills/x", memory.StateActive, 20)
 	orig.Body = "private note"
-	mem := &curatedMem{mergeMem: mergeMem{nodes: []contracts.Node{orig}}, curated: map[string]contracts.Node{
+	mem := &curatedMem{mergeMem: mergeMem{nodes: []memory.Node{orig}}, curated: map[string]memory.Node{
 		"projects/p/skills/x": {Key: "projects/p/skills/x", Body: "older copy", Meta: map[string]string{
 			MetaPromotedFrom: "agents/b/skills/x",
 		}},
@@ -152,14 +152,14 @@ func TestPromoteOverwritesItsOwnEarlierCopy(t *testing.T) {
 type curatedMem struct {
 	mergeMem
 
-	curated map[string]contracts.Node
+	curated map[string]memory.Node
 }
 
-func (m *curatedMem) Recall(_ context.Context, key string, _ int) (contracts.Subgraph, error) {
+func (m *curatedMem) Recall(_ context.Context, key string, _ int) (memory.Subgraph, error) {
 	if n, ok := m.curated[key]; ok {
-		return contracts.Subgraph{Root: n}, nil
+		return memory.Subgraph{Root: n}, nil
 	}
-	return contracts.Subgraph{Root: contracts.Node{Key: key}}, nil
+	return memory.Subgraph{Root: memory.Node{Key: key}}, nil
 }
 
 func TestFactKeyDistinguishesLongFactsSharingAHead(t *testing.T) {
@@ -174,7 +174,7 @@ func TestFactKeyDistinguishesLongFactsSharingAHead(t *testing.T) {
 }
 
 func TestLearnerCloseStopsIdleLoop(t *testing.T) {
-	l := NewLearner(newSweepFakeMem(), "s", contracts.MemoryScope{}, plainExt{}, "", 0)
+	l := NewLearner(newSweepFakeMem(), "s", memory.Scope{}, plainExt{}, "", 0)
 	l.SetIdle(1, 1)
 	l.Start(context.Background())
 	done := l.idleDone
@@ -193,23 +193,23 @@ func TestLearnerCloseStopsIdleLoop(t *testing.T) {
 
 type lockedMem struct {
 	mu    sync.Mutex
-	nodes map[string]contracts.Node
+	nodes map[string]memory.Node
 }
 
-func (m *lockedMem) Record(_ context.Context, n contracts.Node) error {
+func (m *lockedMem) Record(_ context.Context, n memory.Node) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.nodes[n.Key] = n
 	return nil
 }
 
-func (m *lockedMem) Recall(_ context.Context, key string, _ int) (contracts.Subgraph, error) {
+func (m *lockedMem) Recall(_ context.Context, key string, _ int) (memory.Subgraph, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return contracts.Subgraph{Root: m.nodes[key]}, nil
+	return memory.Subgraph{Root: m.nodes[key]}, nil
 }
 
-func (m *lockedMem) Search(context.Context, contracts.Query) ([]contracts.Node, error) {
+func (m *lockedMem) Search(context.Context, memory.Query) ([]memory.Node, error) {
 	return nil, nil
 }
 func (m *lockedMem) Links(context.Context, string, string, string) error { return nil }
@@ -217,12 +217,12 @@ func (m *lockedMem) Unlink(context.Context, string, string) error        { retur
 func (m *lockedMem) Close() error                                        { return nil }
 
 func TestRestoreTransitionAppendIsSynchronised(t *testing.T) {
-	mem := &lockedMem{nodes: make(map[string]contracts.Node)}
+	mem := &lockedMem{nodes: make(map[string]memory.Node)}
 	for i := range 8 {
 		key := string(rune('a' + i))
-		mem.nodes[key] = contracts.Node{Key: key}
+		mem.nodes[key] = memory.Node{Key: key}
 	}
-	l := NewLearner(mem, "s", contracts.MemoryScope{}, plainExt{}, "", 0)
+	l := NewLearner(mem, "s", memory.Scope{}, plainExt{}, "", 0)
 	var wg sync.WaitGroup
 	errs := make(chan error, 8)
 	for i := range 8 {

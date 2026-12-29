@@ -3,7 +3,7 @@ package orchestrator
 import (
 	"context"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
 const defaultMergeMax = 40
@@ -15,7 +15,7 @@ const MetaMergedInto = "mergedInto"
 // Umbrella is one merge proposal from a Merger: a fused Node and the Keys of the
 // originals it subsumes, listed in Merged.
 type Umbrella struct {
-	Node   contracts.Node
+	Node   memory.Node
 	Merged []string
 }
 
@@ -23,7 +23,7 @@ type Umbrella struct {
 // slice from one domain and returns zero or more umbrellas; an empty result
 // means there is nothing to merge.
 type Merger interface {
-	Merge(ctx context.Context, cands []contracts.Node) ([]Umbrella, error)
+	Merge(ctx context.Context, cands []memory.Node) ([]Umbrella, error)
 }
 
 type mergeTarget int
@@ -73,7 +73,7 @@ func (l *Learner) Merge(ctx context.Context) error {
 	if !ok {
 		return nil
 	}
-	nodes, err := l.mem.Search(ctx, contracts.Query{})
+	nodes, err := l.mem.Search(ctx, memory.Query{})
 	if err != nil {
 		return err
 	}
@@ -88,8 +88,8 @@ func (l *Learner) Merge(ctx context.Context) error {
 	return firstErr
 }
 
-func mergeGroups(nodes []contracts.Node, eligible func(contracts.Node) bool) map[string][]contracts.Node {
-	groups := make(map[string][]contracts.Node)
+func mergeGroups(nodes []memory.Node, eligible func(memory.Node) bool) map[string][]memory.Node {
+	groups := make(map[string][]memory.Node)
 	for _, node := range nodes {
 		if node.Meta[MetaMergedInto] != "" || !eligible(node) {
 			continue
@@ -99,9 +99,9 @@ func mergeGroups(nodes []contracts.Node, eligible func(contracts.Node) bool) map
 	return groups
 }
 
-func (l *Learner) existingKeys(ctx context.Context, nodes []contracts.Node) map[string]bool {
+func (l *Learner) existingKeys(ctx context.Context, nodes []memory.Node) map[string]bool {
 	collisionSource := nodes
-	if all, err := l.mem.Search(ctx, contracts.Query{IncludeArchived: true}); err != nil {
+	if all, err := l.mem.Search(ctx, memory.Query{IncludeArchived: true}); err != nil {
 		l.log.Warn("memory: merge collision set degraded to live nodes", "err", err)
 	} else {
 		collisionSource = all
@@ -113,7 +113,7 @@ func (l *Learner) existingKeys(ctx context.Context, nodes []contracts.Node) map[
 	return existing
 }
 
-func (l *Learner) mergeDomain(ctx context.Context, merger Merger, domain string, group []contracts.Node, existing map[string]bool) error {
+func (l *Learner) mergeDomain(ctx context.Context, merger Merger, domain string, group []memory.Node, existing map[string]bool) error {
 	if len(group) < l.mergeMin {
 		return nil
 	}
@@ -134,33 +134,33 @@ func (l *Learner) mergeDomain(ctx context.Context, merger Merger, domain string,
 	return firstErr
 }
 
-func mergeExcludedKind(k contracts.NodeKind) bool {
-	return k == ReportKind || k == contracts.KindSession || k == contracts.KindTranscript
+func mergeExcludedKind(k memory.NodeKind) bool {
+	return k == ReportKind || k == memory.KindSession || k == memory.KindTranscript
 }
 
-func (l *Learner) mergeEligible(node contracts.Node) bool {
+func (l *Learner) mergeEligible(node memory.Node) bool {
 	if mergeExcludedKind(node.Kind) {
 		return false
 	}
 	if node.Meta[MetaPromotedTo] != "" {
 		return false
 	}
-	state := node.Meta[contracts.MetaState]
+	state := node.Meta[memory.MetaState]
 	if state == "" {
-		state = contracts.StateActive
+		state = memory.StateActive
 	}
 	switch l.mergeTarget {
 	case mergeTargetAll:
-		return state != contracts.StateArchived
+		return state != memory.StateArchived
 	case mergeTargetActive:
-		return state == contracts.StateActive
+		return state == memory.StateActive
 	case mergeTargetStale:
 	}
-	return state == contracts.StateStale
+	return state == memory.StateStale
 }
 
-func (l *Learner) applyUmbrella(ctx context.Context, umbrella Umbrella, group []contracts.Node, existing map[string]bool) error {
-	byKey := make(map[string]contracts.Node, len(group))
+func (l *Learner) applyUmbrella(ctx context.Context, umbrella Umbrella, group []memory.Node, existing map[string]bool) error {
+	byKey := make(map[string]memory.Node, len(group))
 	for _, n := range group {
 		byKey[n.Key] = n
 	}
@@ -171,11 +171,11 @@ func (l *Learner) applyUmbrella(ctx context.Context, umbrella Umbrella, group []
 		return err
 	}
 	existing[umbrella.Node.Key] = true
-	l.transitions = append(l.transitions, Transition{Key: umbrella.Node.Key, From: "", To: contracts.StateActive, Kind: TransitionMerge})
+	l.transitions = append(l.transitions, Transition{Key: umbrella.Node.Key, From: "", To: memory.StateActive, Kind: TransitionMerge})
 	return l.archiveMerged(ctx, umbrella, byKey)
 }
 
-func (l *Learner) archiveMerged(ctx context.Context, umbrella Umbrella, byKey map[string]contracts.Node) error {
+func (l *Learner) archiveMerged(ctx context.Context, umbrella Umbrella, byKey map[string]memory.Node) error {
 	var firstErr error
 	applied := make(map[string]bool, len(umbrella.Merged))
 	for _, mergedKey := range umbrella.Merged {
@@ -190,24 +190,24 @@ func (l *Learner) archiveMerged(ctx context.Context, umbrella Umbrella, byKey ma
 	return firstErr
 }
 
-func (l *Learner) archiveOriginal(ctx context.Context, umbrella Umbrella, key string, orig contracts.Node) error {
-	prevState := orig.Meta[contracts.MetaState]
+func (l *Learner) archiveOriginal(ctx context.Context, umbrella Umbrella, key string, orig memory.Node) error {
+	prevState := orig.Meta[memory.MetaState]
 	if prevState == "" {
-		prevState = contracts.StateActive
+		prevState = memory.StateActive
 	}
 	if orig.Meta == nil {
 		orig.Meta = make(map[string]string)
 	}
 	orig.Meta[MetaMergedInto] = umbrella.Node.Key
-	orig.Meta[contracts.MetaState] = contracts.StateArchived
+	orig.Meta[memory.MetaState] = memory.StateArchived
 	if err := l.mem.Record(ctx, orig); err != nil {
 		return err
 	}
-	l.transitions = append(l.transitions, Transition{Key: key, From: prevState, To: contracts.StateArchived, Kind: TransitionMerge})
+	l.transitions = append(l.transitions, Transition{Key: key, From: prevState, To: memory.StateArchived, Kind: TransitionMerge})
 	return l.mem.Links(ctx, key, umbrella.Node.Key, "merged-into")
 }
 
-func (l *Learner) validUmbrella(umbrella Umbrella, byKey map[string]contracts.Node, existing map[string]bool) bool {
+func (l *Learner) validUmbrella(umbrella Umbrella, byKey map[string]memory.Node, existing map[string]bool) bool {
 	reason := ""
 	switch {
 	case umbrella.Node.Key == "":

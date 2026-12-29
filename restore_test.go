@@ -10,30 +10,31 @@ import (
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
 	"github.com/Herrscherd/herrscher-contracts/i18n"
+	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
 type restoreMem struct {
-	nodes   map[string]contracts.Node
-	records []contracts.Node
+	nodes   map[string]memory.Node
+	records []memory.Node
 }
 
-func newRestoreMem() *restoreMem { return &restoreMem{nodes: make(map[string]contracts.Node)} }
+func newRestoreMem() *restoreMem { return &restoreMem{nodes: make(map[string]memory.Node)} }
 
-func (m *restoreMem) Recall(_ context.Context, key string, _ int) (contracts.Subgraph, error) {
+func (m *restoreMem) Recall(_ context.Context, key string, _ int) (memory.Subgraph, error) {
 	n, ok := m.nodes[key]
 	if !ok {
-		return contracts.Subgraph{}, fmt.Errorf("restoreMem: no node at key %q", key)
+		return memory.Subgraph{}, fmt.Errorf("restoreMem: no node at key %q", key)
 	}
-	return contracts.Subgraph{Root: n}, nil
+	return memory.Subgraph{Root: n}, nil
 }
 
-func (m *restoreMem) Record(_ context.Context, n contracts.Node) error {
+func (m *restoreMem) Record(_ context.Context, n memory.Node) error {
 	m.nodes[n.Key] = n
 	m.records = append(m.records, n)
 	return nil
 }
 
-func (m *restoreMem) Search(context.Context, contracts.Query) ([]contracts.Node, error) {
+func (m *restoreMem) Search(context.Context, memory.Query) ([]memory.Node, error) {
 	return nil, nil
 }
 func (m *restoreMem) Links(context.Context, string, string, string) error { return nil }
@@ -43,9 +44,9 @@ func (m *restoreMem) Close() error                                        { retu
 func TestForceRestoreDropsMergedIntoEdge(t *testing.T) {
 	ctx := context.Background()
 	mem := newRec()
-	mem.nodes["facts/x"] = contracts.Node{Key: "facts/x", Meta: map[string]string{
-		contracts.MetaState: contracts.StateArchived,
-		MetaMergedInto:      "facts/umbrella",
+	mem.nodes["facts/x"] = memory.Node{Key: "facts/x", Meta: map[string]string{
+		memory.MetaState: memory.StateArchived,
+		MetaMergedInto:   "facts/umbrella",
 	}}
 	mem.links = append(mem.links, [3]string{"facts/x", "facts/umbrella", "merged-into"})
 
@@ -63,33 +64,33 @@ func TestForceRestoreDropsMergedIntoEdge(t *testing.T) {
 
 func TestRestoreHappyPath(t *testing.T) {
 	m := newRestoreMem()
-	m.nodes["facts/a"] = contracts.Node{Key: "facts/a", Meta: map[string]string{
-		contracts.MetaState:    contracts.StateArchived,
-		contracts.MetaLastSeen: "2020-01-01T00:00:00Z",
+	m.nodes["facts/a"] = memory.Node{Key: "facts/a", Meta: map[string]string{
+		memory.MetaState:    memory.StateArchived,
+		memory.MetaLastSeen: "2020-01-01T00:00:00Z",
 	}}
 	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
 	prior, err := Restore(context.Background(), m, "facts/a", withClock(func() time.Time { return now }))
 	if err != nil {
 		t.Fatalf("Restore: %v", err)
 	}
-	if prior != contracts.StateArchived {
+	if prior != memory.StateArchived {
 		t.Errorf("prior = %q, want archived", prior)
 	}
 	got := m.nodes["facts/a"]
-	if got.Meta[contracts.MetaState] != contracts.StateActive {
-		t.Errorf("state = %q, want active", got.Meta[contracts.MetaState])
+	if got.Meta[memory.MetaState] != memory.StateActive {
+		t.Errorf("state = %q, want active", got.Meta[memory.MetaState])
 	}
-	if want := now.UTC().Format(time.RFC3339); got.Meta[contracts.MetaLastSeen] != want {
-		t.Errorf("lastSeen = %q, want %q", got.Meta[contracts.MetaLastSeen], want)
+	if want := now.UTC().Format(time.RFC3339); got.Meta[memory.MetaLastSeen] != want {
+		t.Errorf("lastSeen = %q, want %q", got.Meta[memory.MetaLastSeen], want)
 	}
 }
 
 func TestRestoreRefusesMergedOriginal(t *testing.T) {
 	m := newRestoreMem()
-	m.nodes["facts/a"] = contracts.Node{Key: "facts/a", Meta: map[string]string{
-		MetaMergedInto:         "facts/u",
-		contracts.MetaState:    contracts.StateArchived,
-		contracts.MetaLastSeen: "2020-01-01T00:00:00Z",
+	m.nodes["facts/a"] = memory.Node{Key: "facts/a", Meta: map[string]string{
+		MetaMergedInto:      "facts/u",
+		memory.MetaState:    memory.StateArchived,
+		memory.MetaLastSeen: "2020-01-01T00:00:00Z",
 	}}
 	_, err := Restore(context.Background(), m, "facts/a")
 	if !errors.Is(err, ErrMergedOriginal) {
@@ -99,24 +100,24 @@ func TestRestoreRefusesMergedOriginal(t *testing.T) {
 		t.Fatalf("a refused restore must not write; got %d records", len(m.records))
 	}
 	got := m.nodes["facts/a"]
-	if got.Meta[contracts.MetaState] != contracts.StateArchived {
-		t.Errorf("node was mutated despite refusal: state=%q", got.Meta[contracts.MetaState])
+	if got.Meta[memory.MetaState] != memory.StateArchived {
+		t.Errorf("node was mutated despite refusal: state=%q", got.Meta[memory.MetaState])
 	}
 }
 
 func TestRestoreWithForceDetaches(t *testing.T) {
 	m := newRestoreMem()
-	m.nodes["facts/a"] = contracts.Node{Key: "facts/a", Meta: map[string]string{
-		MetaMergedInto:         "facts/u",
-		contracts.MetaState:    contracts.StateArchived,
-		contracts.MetaLastSeen: "2020-01-01T00:00:00Z",
+	m.nodes["facts/a"] = memory.Node{Key: "facts/a", Meta: map[string]string{
+		MetaMergedInto:      "facts/u",
+		memory.MetaState:    memory.StateArchived,
+		memory.MetaLastSeen: "2020-01-01T00:00:00Z",
 	}}
 	if _, err := Restore(context.Background(), m, "facts/a", Force(true)); err != nil {
 		t.Fatalf("Restore: %v", err)
 	}
 	got := m.nodes["facts/a"]
-	if got.Meta[contracts.MetaState] != contracts.StateActive {
-		t.Errorf("state = %q, want active", got.Meta[contracts.MetaState])
+	if got.Meta[memory.MetaState] != memory.StateActive {
+		t.Errorf("state = %q, want active", got.Meta[memory.MetaState])
 	}
 	if got.Meta[MetaMergedInto] != "" {
 		t.Errorf("mergedInto = %q, want cleared", got.Meta[MetaMergedInto])
@@ -135,11 +136,11 @@ func TestRestoreAbsentKeyErrors(t *testing.T) {
 
 func TestLearnerRestoreAppendsTransition(t *testing.T) {
 	m := newRestoreMem()
-	m.nodes["facts/a"] = contracts.Node{Key: "facts/a", Meta: map[string]string{
-		contracts.MetaState:    contracts.StateArchived,
-		contracts.MetaLastSeen: "2020-01-01T00:00:00Z",
+	m.nodes["facts/a"] = memory.Node{Key: "facts/a", Meta: map[string]string{
+		memory.MetaState:    memory.StateArchived,
+		memory.MetaLastSeen: "2020-01-01T00:00:00Z",
 	}}
-	l := NewLearner(m, "s", contracts.MemoryScope{}, plainExt{}, "", 0)
+	l := NewLearner(m, "s", memory.Scope{}, plainExt{}, "", 0)
 	if err := l.Restore(context.Background(), "facts/a"); err != nil {
 		t.Fatalf("Learner.Restore: %v", err)
 	}
@@ -147,32 +148,32 @@ func TestLearnerRestoreAppendsTransition(t *testing.T) {
 		t.Fatalf("transitions = %d, want 1", len(l.transitions))
 	}
 	tr := l.transitions[0]
-	if tr.Key != "facts/a" || tr.Kind != "restore" || tr.To != contracts.StateActive {
+	if tr.Key != "facts/a" || tr.Kind != "restore" || tr.To != memory.StateActive {
 		t.Fatalf("unexpected transition: %+v", tr)
 	}
-	if tr.From != contracts.StateArchived {
+	if tr.From != memory.StateArchived {
 		t.Errorf("From = %q, want the node's real prior state archived", tr.From)
 	}
 }
 
 func TestLearnerRestoreRecordsRealPriorState(t *testing.T) {
 	m := newRestoreMem()
-	m.nodes["facts/a"] = contracts.Node{Key: "facts/a", Meta: map[string]string{
-		contracts.MetaState:    contracts.StateStale,
-		contracts.MetaLastSeen: "2020-01-01T00:00:00Z",
+	m.nodes["facts/a"] = memory.Node{Key: "facts/a", Meta: map[string]string{
+		memory.MetaState:    memory.StateStale,
+		memory.MetaLastSeen: "2020-01-01T00:00:00Z",
 	}}
-	l := NewLearner(m, "s", contracts.MemoryScope{}, plainExt{}, "", 0)
+	l := NewLearner(m, "s", memory.Scope{}, plainExt{}, "", 0)
 	if err := l.Restore(context.Background(), "facts/a"); err != nil {
 		t.Fatalf("Learner.Restore: %v", err)
 	}
-	if l.transitions[0].From != contracts.StateStale {
+	if l.transitions[0].From != memory.StateStale {
 		t.Errorf("From = %q, want stale", l.transitions[0].From)
 	}
 }
 
 func TestRestoreMergedOriginalIsANodeMergedNotice(t *testing.T) {
 	m := newRestoreMem()
-	m.nodes["facts/a"] = contracts.Node{Key: "facts/a", Meta: map[string]string{MetaMergedInto: "facts/u"}}
+	m.nodes["facts/a"] = memory.Node{Key: "facts/a", Meta: map[string]string{MetaMergedInto: "facts/u"}}
 	_, err := Restore(context.Background(), m, "facts/a")
 	wrapped := fmt.Errorf("restore: %w", err)
 	if !errors.Is(wrapped, ErrMergedOriginal) {

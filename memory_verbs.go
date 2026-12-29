@@ -7,26 +7,29 @@ import (
 	"fmt"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/command"
+	"github.com/Herrscherd/herrscher-contracts/memory"
+	"github.com/Herrscherd/herrscher-contracts/plugin"
 )
 
 //go:embed en.json fr.json
 var messages embed.FS
 
-func memoryCommands(lend contracts.MemoryLender) ([]contracts.FamilyNode, error) {
+func memoryCommands(lend plugin.MemoryLender) ([]command.FamilyNode, error) {
 	names, err := parseNames("memory", "restore", "skill", "approve")
 	if err != nil {
 		return nil, err
 	}
-	memory, restore, skill, approve := names[0], names[1], names[2], names[3]
-	return []contracts.FamilyNode{
-		contracts.Family(memory, contracts.RoleOperator,
-			contracts.Leaf(restore, contracts.EffectWrite, lent(lend, restoreMemory)).
+	memoryName, restore, skill, approve := names[0], names[1], names[2], names[3]
+	return []command.FamilyNode{
+		command.Family(memoryName, contracts.RoleOperator,
+			command.Leaf(restore, contracts.EffectWrite, lent(lend, restoreMemory)).
 				Help("cli.help.cmd.memory.restore").
 				Param("key", "cli.help.param.memory.restore.key", true).
 				Param("force", "cli.help.param.memory.restore.force", false).
 				Access(contracts.ResourceFolder)),
-		contracts.Family(skill, contracts.RoleOperator,
-			contracts.Leaf(approve, contracts.EffectAdmin, lent(lend, approveSkill)).
+		command.Family(skill, contracts.RoleOperator,
+			command.Leaf(approve, contracts.EffectAdmin, lent(lend, approveSkill)).
 				Help("cli.help.cmd.skill.approve").
 				Param("key", "cli.help.param.skill.approve.key", true).
 				Param("revoke", "cli.help.param.skill.approve.revoke", false).
@@ -34,10 +37,10 @@ func memoryCommands(lend contracts.MemoryLender) ([]contracts.FamilyNode, error)
 	}, nil
 }
 
-func parseNames(texts ...string) ([]contracts.Name, error) {
-	names := make([]contracts.Name, 0, len(texts))
+func parseNames(texts ...string) ([]command.Name, error) {
+	names := make([]command.Name, 0, len(texts))
 	for _, text := range texts {
-		name, err := contracts.ParseName(text)
+		name, err := command.ParseName(text)
 		if err != nil {
 			return nil, fmt.Errorf("memory command name %q: %w", text, err)
 		}
@@ -46,17 +49,17 @@ func parseNames(texts ...string) ([]contracts.Name, error) {
 	return names, nil
 }
 
-type memoryRun func(context.Context, contracts.Memory, contracts.Input) (contracts.Result, error)
+type memoryRun func(context.Context, memory.Memory, command.Input) (contracts.Result, error)
 
-func lent(lend contracts.MemoryLender, run memoryRun) func(context.Context, contracts.Input) (contracts.Result, error) {
-	return func(ctx context.Context, input contracts.Input) (contracts.Result, error) {
-		return lend(ctx, func(mem contracts.Memory) (contracts.Result, error) {
+func lent(lend plugin.MemoryLender, run memoryRun) func(context.Context, command.Input) (contracts.Result, error) {
+	return func(ctx context.Context, input command.Input) (contracts.Result, error) {
+		return lend(ctx, func(mem memory.Memory) (contracts.Result, error) {
 			return run(ctx, mem, input)
 		})
 	}
 }
 
-func restoreMemory(ctx context.Context, mem contracts.Memory, input contracts.Input) (contracts.Result, error) {
+func restoreMemory(ctx context.Context, mem memory.Memory, input command.Input) (contracts.Result, error) {
 	key := input.Get("key")
 	if _, err := Restore(ctx, mem, key, Force(input.Bool("force"))); err != nil {
 		return contracts.Result{}, err
@@ -64,7 +67,7 @@ func restoreMemory(ctx context.Context, mem contracts.Memory, input contracts.In
 	return contracts.NoticeResult(keyNotice(contracts.CodeMemoryRestored, key)), nil
 }
 
-func approveSkill(ctx context.Context, mem contracts.Memory, input contracts.Input) (contracts.Result, error) {
+func approveSkill(ctx context.Context, mem memory.Memory, input command.Input) (contracts.Result, error) {
 	key := input.Get("key")
 	if input.Bool("revoke") {
 		if err := ApproveSkill(ctx, mem, key, false); err != nil {

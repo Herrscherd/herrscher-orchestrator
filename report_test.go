@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
 func TestReportSkippedWhenNoTransitions(t *testing.T) {
 	mem := &mergeMem{}
-	l := NewLearner(mem, "s", contracts.MemoryScope{}, plainExt{}, "", 0)
+	l := NewLearner(mem, "s", memory.Scope{}, plainExt{}, "", 0)
 	l.SetReport(true, "")
 	if err := l.report(context.Background()); err != nil {
 		t.Fatalf("report: %v", err)
@@ -23,13 +23,13 @@ func TestReportSkippedWhenNoTransitions(t *testing.T) {
 
 func TestReportWrittenWithRightShape(t *testing.T) {
 	mem := &mergeMem{}
-	l := NewLearner(mem, "s", contracts.MemoryScope{}, plainExt{}, "", 0)
+	l := NewLearner(mem, "s", memory.Scope{}, plainExt{}, "", 0)
 	l.SetReport(true, "reports/")
 	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
 	l.now = func() time.Time { return now }
 	l.transitions = []Transition{
-		{Key: "facts/a", From: contracts.StateActive, To: contracts.StateStale, Kind: "sweep"},
-		{Key: "facts/b", From: contracts.StateStale, To: contracts.StateArchived, Kind: "merge"},
+		{Key: "facts/a", From: memory.StateActive, To: memory.StateStale, Kind: "sweep"},
+		{Key: "facts/b", From: memory.StateStale, To: memory.StateArchived, Kind: "merge"},
 	}
 	if err := l.report(context.Background()); err != nil {
 		t.Fatalf("report: %v", err)
@@ -56,13 +56,13 @@ func TestReportWrittenWithRightShape(t *testing.T) {
 
 func TestReportKeysDistinctWithinSameSecond(t *testing.T) {
 	mem := &mergeMem{}
-	l := NewLearner(mem, "s", contracts.MemoryScope{}, plainExt{}, "", 0)
+	l := NewLearner(mem, "s", memory.Scope{}, plainExt{}, "", 0)
 	l.SetReport(true, "reports/")
 	base := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
 	for i, ns := range []int{100, 500} {
 		at := base.Add(time.Duration(ns))
 		l.now = func() time.Time { return at }
-		l.transitions = []Transition{{Key: "facts/a", From: contracts.StateActive, To: contracts.StateStale, Kind: "sweep"}}
+		l.transitions = []Transition{{Key: "facts/a", From: memory.StateActive, To: memory.StateStale, Kind: "sweep"}}
 		if err := l.report(context.Background()); err != nil {
 			t.Fatalf("report %d: %v", i, err)
 		}
@@ -77,9 +77,9 @@ func TestReportKeysDistinctWithinSameSecond(t *testing.T) {
 
 func TestReportDisabledNoWrite(t *testing.T) {
 	mem := &mergeMem{}
-	l := NewLearner(mem, "s", contracts.MemoryScope{}, plainExt{}, "", 0)
+	l := NewLearner(mem, "s", memory.Scope{}, plainExt{}, "", 0)
 	l.SetReport(false, "")
-	l.transitions = []Transition{{Key: "facts/a", From: "", To: contracts.StateStale, Kind: "sweep"}}
+	l.transitions = []Transition{{Key: "facts/a", From: "", To: memory.StateStale, Kind: "sweep"}}
 	if err := l.report(context.Background()); err != nil {
 		t.Fatalf("report: %v", err)
 	}
@@ -89,7 +89,7 @@ func TestReportDisabledNoWrite(t *testing.T) {
 }
 
 func TestSetReportDefaultPrefix(t *testing.T) {
-	l := NewLearner(&mergeMem{}, "s", contracts.MemoryScope{}, plainExt{}, "", 0)
+	l := NewLearner(&mergeMem{}, "s", memory.Scope{}, plainExt{}, "", 0)
 	l.SetReport(true, "")
 	if l.reportPrefix != defaultReportPrefix {
 		t.Errorf("reportPrefix = %q, want %q", l.reportPrefix, defaultReportPrefix)
@@ -98,10 +98,10 @@ func TestSetReportDefaultPrefix(t *testing.T) {
 
 func TestConsolidateResetsTransitionsRegardless(t *testing.T) {
 	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
-	mem := &mergeMem{nodes: []contracts.Node{
-		{Key: "old", Meta: map[string]string{contracts.MetaLastSeen: now.Add(-45 * 24 * time.Hour).Format(time.RFC3339)}},
+	mem := &mergeMem{nodes: []memory.Node{
+		{Key: "old", Meta: map[string]string{memory.MetaLastSeen: now.Add(-45 * 24 * time.Hour).Format(time.RFC3339)}},
 	}}
-	l := NewLearner(mem, "s", contracts.MemoryScope{}, plainExt{}, "", 0)
+	l := NewLearner(mem, "s", memory.Scope{}, plainExt{}, "", 0)
 	l.now = func() time.Time { return now }
 	l.SetStaleness(30*24*time.Hour, 90*24*time.Hour)
 	l.SetReport(true, "")

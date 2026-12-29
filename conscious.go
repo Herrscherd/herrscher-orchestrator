@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
 const recallK = 5
@@ -27,7 +27,7 @@ var (
 	rememberMarker = regexp.MustCompile(`(?is)<\s*remember\s*>\s*(.+?)\s*<\s*/\s*remember\s*>`)
 )
 
-var _ contracts.TurnReactor = (*Curator)(nil)
+var _ memory.TurnReactor = (*Curator)(nil)
 
 // React handles the memory markers in a reply. <remember> stores a fact. <recall>
 // runs its search at once and queues the hits for the next Context. <skill> is
@@ -70,7 +70,7 @@ func (c *Curator) pendingFull() bool {
 	return len(c.pending) >= maxPending
 }
 
-func (c *Curator) queue(hits []contracts.Node) {
+func (c *Curator) queue(hits []memory.Node) {
 	c.pendingMu.Lock()
 	defer c.pendingMu.Unlock()
 	fresh := newNodeSet(c.pending).takeNew(hits)
@@ -80,11 +80,11 @@ func (c *Curator) queue(hits []contracts.Node) {
 	c.pending = append(c.pending, fresh...)
 }
 
-func (c *Curator) search(ctx context.Context, query string) ([]contracts.Node, error) {
+func (c *Curator) search(ctx context.Context, query string) ([]memory.Node, error) {
 	if scope := c.scopeOf(); scope.Project != "" {
-		return contracts.RecallRelevant(ctx, c.mem, scope, query, recallK, time.Now().UTC())
+		return memory.RecallRelevant(ctx, c.mem, scope, query, recallK, time.Now().UTC())
 	}
-	return c.mem.Search(ctx, contracts.Query{Text: query, Ranked: true, Limit: recallK})
+	return c.mem.Search(ctx, memory.Query{Text: query, Ranked: true, Limit: recallK})
 }
 
 func (c *Curator) remember(ctx context.Context, fact string) {
@@ -92,17 +92,17 @@ func (c *Curator) remember(ctx context.Context, fact string) {
 		return
 	}
 	title := oneline(fact, maxContentChars)
-	node := contracts.Node{Kind: contracts.KindDecision, Title: title, Body: fact}
+	node := memory.Node{Kind: memory.KindDecision, Title: title, Body: fact}
 	if scope := c.scopeOf(); scope.Project != "" {
 		node.Key = factKey(scope.Project, title)
-		c.logFailure("memory: remember failed", contracts.RecordShared(ctx, c.mem, scope, node))
+		c.logFailure("memory: remember failed", memory.RecordShared(ctx, c.mem, scope, node))
 		return
 	}
 	node.Key = factKey(c.session, title)
 	c.logFailure("memory: remember failed", c.mem.Record(ctx, node))
 }
 
-func (c *Curator) takeFrame(digest string, digestNodes []contracts.Node) (string, []contracts.Node) {
+func (c *Curator) takeFrame(digest string, digestNodes []memory.Node) (string, []memory.Node) {
 	c.pendingMu.Lock()
 	defer c.pendingMu.Unlock()
 	pending := c.pending
@@ -111,9 +111,9 @@ func (c *Curator) takeFrame(digest string, digestNodes []contracts.Node) (string
 	return c.renderFrame(digest, text), append(digestNodes, pendingNodes...)
 }
 
-func nodeText(nodes []contracts.Node) (string, []contracts.Node) {
+func nodeText(nodes []memory.Node) (string, []memory.Node) {
 	var builder strings.Builder
-	var written []contracts.Node
+	var written []memory.Node
 	for _, node := range nodes {
 		if writeNode(&builder, node) {
 			written = append(written, node)

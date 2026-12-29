@@ -6,22 +6,22 @@ import (
 	"testing"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
 type sweepFakeMem struct {
-	nodes  map[string]contracts.Node
+	nodes  map[string]memory.Node
 	writes int
 	failOn string
 }
 
-func newSweepFakeMem() *sweepFakeMem { return &sweepFakeMem{nodes: make(map[string]contracts.Node)} }
+func newSweepFakeMem() *sweepFakeMem { return &sweepFakeMem{nodes: make(map[string]memory.Node)} }
 
-func (f *sweepFakeMem) Recall(_ context.Context, key string, _ int) (contracts.Subgraph, error) {
-	return contracts.Subgraph{Root: f.nodes[key]}, nil
+func (f *sweepFakeMem) Recall(_ context.Context, key string, _ int) (memory.Subgraph, error) {
+	return memory.Subgraph{Root: f.nodes[key]}, nil
 }
 
-func (f *sweepFakeMem) Record(_ context.Context, n contracts.Node) error {
+func (f *sweepFakeMem) Record(_ context.Context, n memory.Node) error {
 	if n.Key == f.failOn {
 		return errors.New("record failed")
 	}
@@ -30,10 +30,10 @@ func (f *sweepFakeMem) Record(_ context.Context, n contracts.Node) error {
 	return nil
 }
 
-func (f *sweepFakeMem) Search(_ context.Context, q contracts.Query) ([]contracts.Node, error) {
-	var out []contracts.Node
+func (f *sweepFakeMem) Search(_ context.Context, q memory.Query) ([]memory.Node, error) {
+	var out []memory.Node
 	for _, n := range f.nodes {
-		if n.Meta[contracts.MetaState] == contracts.StateArchived && !q.IncludeArchived {
+		if n.Meta[memory.MetaState] == memory.StateArchived && !q.IncludeArchived {
 			continue
 		}
 		out = append(out, n)
@@ -45,8 +45,8 @@ func (f *sweepFakeMem) Unlink(context.Context, string, string) error  { return n
 func (f *sweepFakeMem) Close() error                                  { return nil }
 
 func seed(f *sweepFakeMem, key string, ageDays int, now time.Time) {
-	f.nodes[key] = contracts.Node{Key: key, Meta: map[string]string{
-		contracts.MetaLastSeen: now.Add(-time.Duration(ageDays) * 24 * time.Hour).Format(time.RFC3339),
+	f.nodes[key] = memory.Node{Key: key, Meta: map[string]string{
+		memory.MetaLastSeen: now.Add(-time.Duration(ageDays) * 24 * time.Hour).Format(time.RFC3339),
 	}}
 }
 
@@ -57,18 +57,18 @@ func TestSweepTransitions(t *testing.T) {
 	seed(f, "old", 45, now)
 	seed(f, "ancient", 200, now)
 
-	c := NewScoped(f, "s", contracts.MemoryScope{})
+	c := NewScoped(f, "s", memory.Scope{})
 	c.now = func() time.Time { return now }
 	if err := c.Sweep(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"old": contracts.StateStale, "ancient": contracts.StateArchived}
+	want := map[string]string{"old": memory.StateStale, "ancient": memory.StateArchived}
 	for k, w := range want {
-		if got := f.nodes[k].Meta[contracts.MetaState]; got != w {
+		if got := f.nodes[k].Meta[memory.MetaState]; got != w {
 			t.Fatalf("%s state = %q, want %q", k, got, w)
 		}
 	}
-	if got := f.nodes["fresh"].Meta[contracts.MetaState]; got != "" {
+	if got := f.nodes["fresh"].Meta[memory.MetaState]; got != "" {
 		t.Fatalf("fresh state = %q, want unwritten (no churn)", got)
 	}
 }
@@ -76,15 +76,15 @@ func TestSweepTransitions(t *testing.T) {
 func TestSweepSkipsReportNodes(t *testing.T) {
 	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
 	f := newSweepFakeMem()
-	f.nodes["reports/old"] = contracts.Node{Key: "reports/old", Kind: ReportKind, Meta: map[string]string{
-		contracts.MetaLastSeen: now.Add(-200 * 24 * time.Hour).Format(time.RFC3339),
+	f.nodes["reports/old"] = memory.Node{Key: "reports/old", Kind: ReportKind, Meta: map[string]string{
+		memory.MetaLastSeen: now.Add(-200 * 24 * time.Hour).Format(time.RFC3339),
 	}}
-	c := NewScoped(f, "s", contracts.MemoryScope{})
+	c := NewScoped(f, "s", memory.Scope{})
 	c.now = func() time.Time { return now }
 	if err := c.Sweep(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.nodes["reports/old"].Meta[contracts.MetaState]; got != "" {
+	if got := f.nodes["reports/old"].Meta[memory.MetaState]; got != "" {
 		t.Fatalf("report node was swept to %q, want left untouched", got)
 	}
 	if len(c.transitions) != 0 {
@@ -96,7 +96,7 @@ func TestSweepNoChurn(t *testing.T) {
 	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
 	f := newSweepFakeMem()
 	seed(f, "fresh", 1, now)
-	c := NewScoped(f, "s", contracts.MemoryScope{})
+	c := NewScoped(f, "s", memory.Scope{})
 	c.now = func() time.Time { return now }
 	if err := c.Sweep(context.Background()); err != nil {
 		t.Fatal(err)
@@ -113,13 +113,13 @@ func TestSweepContinuesPastRecordError(t *testing.T) {
 	seed(f, "ancient", 200, now)
 	f.failOn = "bad"
 
-	c := NewScoped(f, "s", contracts.MemoryScope{})
+	c := NewScoped(f, "s", memory.Scope{})
 	c.now = func() time.Time { return now }
 	err := c.Sweep(context.Background())
 	if err == nil {
 		t.Fatal("expected the failing node's error to be returned")
 	}
-	if got := f.nodes["ancient"].Meta[contracts.MetaState]; got != contracts.StateArchived {
+	if got := f.nodes["ancient"].Meta[memory.MetaState]; got != memory.StateArchived {
 		t.Fatalf("node after the failing one was skipped: ancient state = %q", got)
 	}
 }
@@ -127,19 +127,19 @@ func TestSweepContinuesPastRecordError(t *testing.T) {
 func TestSweepReactivation(t *testing.T) {
 	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
 	f := newSweepFakeMem()
-	f.nodes["r"] = contracts.Node{Key: "r", Meta: map[string]string{
-		contracts.MetaState:    contracts.StateArchived,
-		contracts.MetaLastSeen: now.Add(-time.Hour).Format(time.RFC3339),
+	f.nodes["r"] = memory.Node{Key: "r", Meta: map[string]string{
+		memory.MetaState:    memory.StateArchived,
+		memory.MetaLastSeen: now.Add(-time.Hour).Format(time.RFC3339),
 	}}
-	c := NewScoped(f, "s", contracts.MemoryScope{})
+	c := NewScoped(f, "s", memory.Scope{})
 	c.now = func() time.Time { return now }
 	if err := c.Sweep(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.nodes["r"].Meta[contracts.MetaState]; got != contracts.StateActive {
+	if got := f.nodes["r"].Meta[memory.MetaState]; got != memory.StateActive {
 		t.Fatalf("reactivation failed: state = %q", got)
 	}
-	if got := f.nodes["r"].Meta[contracts.MetaLastSeen]; got != now.Add(-time.Hour).Format(time.RFC3339) {
+	if got := f.nodes["r"].Meta[memory.MetaLastSeen]; got != now.Add(-time.Hour).Format(time.RFC3339) {
 		t.Fatalf("lastSeen disturbed by state write: %q", got)
 	}
 }
@@ -148,7 +148,7 @@ func TestSweepPopulatesTransitionOnChange(t *testing.T) {
 	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
 	f := newSweepFakeMem()
 	seed(f, "old", 45, now)
-	c := NewScoped(f, "s", contracts.MemoryScope{})
+	c := NewScoped(f, "s", memory.Scope{})
 	c.now = func() time.Time { return now }
 	if err := c.Sweep(context.Background()); err != nil {
 		t.Fatal(err)
@@ -157,7 +157,7 @@ func TestSweepPopulatesTransitionOnChange(t *testing.T) {
 		t.Fatalf("transitions = %d, want 1", len(c.transitions))
 	}
 	tr := c.transitions[0]
-	if tr.Key != "old" || tr.From != contracts.StateActive || tr.To != contracts.StateStale || tr.Kind != "sweep" {
+	if tr.Key != "old" || tr.From != memory.StateActive || tr.To != memory.StateStale || tr.Kind != "sweep" {
 		t.Fatalf("unexpected transition: %+v", tr)
 	}
 }
@@ -166,7 +166,7 @@ func TestSweepNoTransitionWhenUnchanged(t *testing.T) {
 	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
 	f := newSweepFakeMem()
 	seed(f, "fresh", 1, now)
-	c := NewScoped(f, "s", contracts.MemoryScope{})
+	c := NewScoped(f, "s", memory.Scope{})
 	c.now = func() time.Time { return now }
 	if err := c.Sweep(context.Background()); err != nil {
 		t.Fatal(err)
@@ -181,7 +181,7 @@ func TestSweepWriteFailureProducesNoTransition(t *testing.T) {
 	f := newSweepFakeMem()
 	seed(f, "bad", 45, now)
 	f.failOn = "bad"
-	c := NewScoped(f, "s", contracts.MemoryScope{})
+	c := NewScoped(f, "s", memory.Scope{})
 	c.now = func() time.Time { return now }
 	if err := c.Sweep(context.Background()); err == nil {
 		t.Fatal("expected the failing node's error to be returned")

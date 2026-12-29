@@ -14,12 +14,13 @@ import (
 	"unicode/utf8"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
 // Candidate is a memory node proposed for persistence. Private keeps it in the
 // agent's own scope instead of the shared project scope.
 type Candidate struct {
-	Node    contracts.Node
+	Node    memory.Node
 	Private bool
 }
 
@@ -32,7 +33,7 @@ type Extractor interface {
 // Consolidator shrinks an over-budget candidate so a refused Record can be
 // retried. The returned Body should fit the limit in runes.
 type Consolidator interface {
-	Consolidate(ctx context.Context, over contracts.Node, limit int) (contracts.Node, error)
+	Consolidate(ctx context.Context, over memory.Node, limit int) (memory.Node, error)
 }
 
 var errEnqueue = errors.New("orchestrator: candidate over budget, queued for retry")
@@ -78,13 +79,13 @@ type Learner struct {
 	openJournal func(string) (journalSource, error)
 }
 
-var _ contracts.Orchestrator = (*Learner)(nil)
+var _ memory.Orchestrator = (*Learner)(nil)
 
 const defaultIdlePoll = 10 * time.Minute
 
 // NewLearner returns a Learner over mem. With a nil extractor, Consolidate
 // returns before filing anything; see Consolidate.
-func NewLearner(mem contracts.Memory, session string, scope contracts.MemoryScope, ex Extractor, journal string, every int) *Learner {
+func NewLearner(mem memory.Memory, session string, scope memory.Scope, ex Extractor, journal string, every int) *Learner {
 	return &Learner{Curator: NewScoped(mem, session, scope), extract: ex, journal: journal, every: every, seen: make(map[string]bool), idlePoll: defaultIdlePoll, mergeTarget: mergeTargetStale, openJournal: openJournalFile}
 }
 
@@ -212,9 +213,9 @@ func (l *Learner) recordRaw(ctx context.Context, prompt contracts.Prompt, reply,
 		return
 	}
 	tail := strings.ReplaceAll(strings.TrimPrefix(l.session, "sessions/"), "/", "-")
-	l.logFailure("memory: raw archive failed", l.mem.Record(ctx, contracts.Node{
+	l.logFailure("memory: raw archive failed", l.mem.Record(ctx, memory.Node{
 		Key:   fmt.Sprintf("raw/%s/%s-%d", tail, epoch, seq),
-		Kind:  contracts.KindTranscript,
+		Kind:  memory.KindTranscript,
 		Title: fmt.Sprintf("turn %d", seq),
 		Body:  fmt.Sprintf("%s: %s\n\nassistant: %s", prompt.Author, prompt.Content, reply),
 	}))
@@ -286,24 +287,24 @@ func (l *Learner) record(ctx context.Context, candidate Candidate) error {
 		return l.recordInSession(ctx, scope, candidate)
 	}
 	if candidate.Private {
-		return contracts.RecordPrivate(ctx, l.mem, scope, candidate.Node)
+		return memory.RecordPrivate(ctx, l.mem, scope, candidate.Node)
 	}
-	return contracts.RecordShared(ctx, l.mem, scope, candidate.Node)
+	return memory.RecordShared(ctx, l.mem, scope, candidate.Node)
 }
 
-func (l *Learner) recordInSession(ctx context.Context, scope contracts.MemoryScope, candidate Candidate) error {
+func (l *Learner) recordInSession(ctx context.Context, scope memory.Scope, candidate Candidate) error {
 	if candidate.Private && scope.Agent != "" {
-		return contracts.RecordPrivate(ctx, l.mem, scope, candidate.Node)
+		return memory.RecordPrivate(ctx, l.mem, scope, candidate.Node)
 	}
 	if err := l.mem.Record(ctx, candidate.Node); err != nil {
 		return err
 	}
-	return l.mem.Links(ctx, l.session, candidate.Node.Key, contracts.RelContains)
+	return l.mem.Links(ctx, l.session, candidate.Node.Key, memory.RelContains)
 }
 
 // SetScope re-roots memory. It waits for a Consolidate in progress to finish, so
 // one pass never files findings under two projects.
-func (l *Learner) SetScope(scope contracts.MemoryScope) {
+func (l *Learner) SetScope(scope memory.Scope) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.Curator.SetScope(scope)

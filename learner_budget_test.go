@@ -8,19 +8,20 @@ import (
 	"testing"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
 type budgetMem struct {
-	nodes    map[string]contracts.Node
+	nodes    map[string]memory.Node
 	limit    int
 	searches int
 }
 
 func newBudgetMem() *budgetMem {
-	return &budgetMem{nodes: make(map[string]contracts.Node), limit: 5}
+	return &budgetMem{nodes: make(map[string]memory.Node), limit: 5}
 }
 
-func (m *budgetMem) Record(_ context.Context, n contracts.Node) error {
+func (m *budgetMem) Record(_ context.Context, n memory.Node) error {
 	if r := len([]rune(n.Body)); m.limit > 0 && r > m.limit {
 		return &contracts.BudgetError{Key: n.Key, Runes: r, Limit: m.limit}
 	}
@@ -28,11 +29,11 @@ func (m *budgetMem) Record(_ context.Context, n contracts.Node) error {
 	return nil
 }
 
-func (m *budgetMem) Recall(_ context.Context, key string, _ int) (contracts.Subgraph, error) {
-	return contracts.Subgraph{Root: contracts.Node{Key: key}}, nil
+func (m *budgetMem) Recall(_ context.Context, key string, _ int) (memory.Subgraph, error) {
+	return memory.Subgraph{Root: memory.Node{Key: key}}, nil
 }
 
-func (m *budgetMem) Search(context.Context, contracts.Query) ([]contracts.Node, error) {
+func (m *budgetMem) Search(context.Context, memory.Query) ([]memory.Node, error) {
 	m.searches++
 	return nil, nil
 }
@@ -43,15 +44,15 @@ func (m *budgetMem) Close() error                                        { retur
 type oneBig struct{ body string }
 
 func (e *oneBig) Extract(context.Context, string, string) ([]Candidate, error) {
-	return []Candidate{{Node: contracts.Node{Key: "facts/big", Body: e.body}}}, nil
+	return []Candidate{{Node: memory.Node{Key: "facts/big", Body: e.body}}}, nil
 }
 
 type bigThenSmall struct{ big, small string }
 
 func (e *bigThenSmall) Extract(context.Context, string, string) ([]Candidate, error) {
 	return []Candidate{
-		{Node: contracts.Node{Key: "facts/big", Body: e.big}},
-		{Node: contracts.Node{Key: "facts/small", Body: e.small}},
+		{Node: memory.Node{Key: "facts/big", Body: e.big}},
+		{Node: memory.Node{Key: "facts/small", Body: e.small}},
 	}, nil
 }
 
@@ -62,7 +63,7 @@ type shrinkingExtractor struct {
 	calls int
 }
 
-func (e *shrinkingExtractor) Consolidate(_ context.Context, over contracts.Node, _ int) (contracts.Node, error) {
+func (e *shrinkingExtractor) Consolidate(_ context.Context, over memory.Node, _ int) (memory.Node, error) {
 	e.calls++
 	if e.to == "" {
 		return over, nil
@@ -71,8 +72,8 @@ func (e *shrinkingExtractor) Consolidate(_ context.Context, over contracts.Node,
 	return over, nil
 }
 
-func mustScope() contracts.MemoryScope {
-	return contracts.MemoryScope{Project: "projects/g", Agent: "agents/s"}
+func mustScope() memory.Scope {
+	return memory.Scope{Project: "projects/g", Agent: "agents/s"}
 }
 
 func TestPersistConsolidatesOverBudgetCandidate(t *testing.T) {
@@ -174,7 +175,7 @@ func TestQueueDedupsByKey(t *testing.T) {
 
 type emptyingExtractor struct{ oneBig }
 
-func (e *emptyingExtractor) Consolidate(_ context.Context, over contracts.Node, _ int) (contracts.Node, error) {
+func (e *emptyingExtractor) Consolidate(_ context.Context, over memory.Node, _ int) (memory.Node, error) {
 	over.Body = ""
 	return over, nil
 }

@@ -9,8 +9,8 @@ It is a pure plugin, with no `main`. It self-registers from `init()`, and the
 host enables it with a blank import plus a rebuild.
 
 Category: orchestrator (`contracts.CategoryOrchestrator`, `Kind: "basic"`).
-Ports: `contracts.Orchestrator`, which embeds `contracts.CurationHook`, and
-`contracts.TurnReactor`. Status: live.
+Ports: `memory.Orchestrator`, which embeds `memory.CurationHook`, and
+`memory.TurnReactor`. Status: live.
 
 ## Install
 
@@ -86,7 +86,7 @@ and the transcript at 20 turns.
 
 ## Message context
 
-`ContextFor` implements the optional `contracts.MessageContext` capability. It
+`ContextFor` implements the optional `memory.MessageContext` capability. It
 recalls memory for the message being answered, most relevant first, and frames
 the result exactly as `Context` does: the same `<memory>` block, preamble and
 `<recall>` instructions, with the recalled nodes standing in for the digest. The

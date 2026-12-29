@@ -9,6 +9,8 @@ import (
 	"time"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
+	"github.com/Herrscherd/herrscher-contracts/plugin"
 )
 
 const (
@@ -18,7 +20,7 @@ const (
 )
 
 func init() {
-	contracts.Register(contracts.Plugin{
+	plugin.Register(plugin.Plugin{
 		Manifest: contracts.Manifest{
 			Kind:     "basic",
 			Category: contracts.CategoryOrchestrator,
@@ -113,13 +115,13 @@ func stalenessFromConfig(cfg contracts.PluginConfig) (staleness, error) {
 	return staleness{stale: daysDuration(staleDays), archive: daysDuration(archiveDays)}, nil
 }
 
-func newOrchestrator(_ context.Context, cfg contracts.PluginConfig, mem contracts.Memory) (contracts.Orchestrator, error) {
-	var scope contracts.MemoryScope
+func newOrchestrator(_ context.Context, cfg contracts.PluginConfig, mem memory.Memory) (memory.Orchestrator, error) {
+	var scope memory.Scope
 	if project := cfg.Get("memory.project"); project != "" {
-		scope.Project = contracts.ProjectKey(project)
+		scope.Project = memory.ProjectKey(project)
 	}
 	if agent := cfg.Get("memory.agent"); agent != "" {
-		scope.Agent = contracts.AgentKey(agent)
+		scope.Agent = memory.AgentKey(agent)
 	}
 	if extractor := lookupExtractor(cfg.Get("memory.extractor")); extractor != nil {
 		return newLearnerFromConfig(cfg, mem, scope, extractor)
@@ -136,7 +138,7 @@ func newOrchestrator(_ context.Context, cfg contracts.PluginConfig, mem contract
 	return curator, nil
 }
 
-func newLearnerFromConfig(cfg contracts.PluginConfig, mem contracts.Memory, scope contracts.MemoryScope, extractor Extractor) (contracts.Orchestrator, error) {
+func newLearnerFromConfig(cfg contracts.PluginConfig, mem memory.Memory, scope memory.Scope, extractor Extractor) (memory.Orchestrator, error) {
 	every, err := intSetting(cfg, "memory.consolidate-every", 0)
 	if err != nil {
 		return nil, err

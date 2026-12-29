@@ -5,37 +5,37 @@ import (
 	"testing"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
-func promoNode(key, state string, ageDays int) contracts.Node {
+func promoNode(key, state string, ageDays int) memory.Node {
 	captured := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	last := captured.Add(time.Duration(ageDays) * 24 * time.Hour)
 	m := map[string]string{
-		"capturedAt":           captured.Format(time.RFC3339),
-		contracts.MetaLastSeen: last.Format(time.RFC3339),
+		"capturedAt":        captured.Format(time.RFC3339),
+		memory.MetaLastSeen: last.Format(time.RFC3339),
 	}
 	if state != "" {
-		m[contracts.MetaState] = state
+		m[memory.MetaState] = state
 	}
-	return contracts.Node{Key: key, Meta: m}
+	return memory.Node{Key: key, Meta: m}
 }
 
 func TestPromoteEligible(t *testing.T) {
-	l := NewLearner(nil, "s", contracts.MemoryScope{}, plainExt{}, "", 0)
+	l := NewLearner(nil, "s", memory.Scope{}, plainExt{}, "", 0)
 	l.SetPromote(10 * 24 * time.Hour)
 
 	cases := []struct {
 		name string
-		node contracts.Node
+		node memory.Node
 		want bool
 	}{
-		{"active old enough", promoNode("agents/a/skills/x", contracts.StateActive, 20), true},
+		{"active old enough", promoNode("agents/a/skills/x", memory.StateActive, 20), true},
 		{"empty-state old enough", promoNode("agents/a/skills/x", "", 20), true},
-		{"too young", promoNode("agents/a/skills/x", contracts.StateActive, 3), false},
-		{"exactly at bar", promoNode("agents/a/skills/x", contracts.StateActive, 10), true},
-		{"stale excluded", promoNode("agents/a/skills/x", contracts.StateStale, 20), false},
-		{"archived excluded", promoNode("agents/a/skills/x", contracts.StateArchived, 20), false},
+		{"too young", promoNode("agents/a/skills/x", memory.StateActive, 3), false},
+		{"exactly at bar", promoNode("agents/a/skills/x", memory.StateActive, 10), true},
+		{"stale excluded", promoNode("agents/a/skills/x", memory.StateStale, 20), false},
+		{"archived excluded", promoNode("agents/a/skills/x", memory.StateArchived, 20), false},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -47,15 +47,15 @@ func TestPromoteEligible(t *testing.T) {
 }
 
 func TestPromoteEligibleTerminalLabels(t *testing.T) {
-	l := NewLearner(nil, "s", contracts.MemoryScope{}, plainExt{}, "", 0)
+	l := NewLearner(nil, "s", memory.Scope{}, plainExt{}, "", 0)
 	l.SetPromote(10 * 24 * time.Hour)
 
-	merged := promoNode("agents/a/skills/x", contracts.StateActive, 20)
+	merged := promoNode("agents/a/skills/x", memory.StateActive, 20)
 	merged.Meta[MetaMergedInto] = "agents/a/u"
 	if l.promoteEligible(merged) {
 		t.Error("a merged-away node must never be eligible")
 	}
-	promoted := promoNode("agents/a/skills/x", contracts.StateActive, 20)
+	promoted := promoNode("agents/a/skills/x", memory.StateActive, 20)
 	promoted.Meta[MetaPromotedTo] = "projects/p/skills/x"
 	if l.promoteEligible(promoted) {
 		t.Error("an already-promoted node must never be re-eligible")
@@ -64,18 +64,18 @@ func TestPromoteEligibleTerminalLabels(t *testing.T) {
 
 func TestPromoteEligibleBadTimestamps(t *testing.T) {
 	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
-	l := NewLearner(nil, "s", contracts.MemoryScope{}, plainExt{}, "", 0)
+	l := NewLearner(nil, "s", memory.Scope{}, plainExt{}, "", 0)
 	l.SetPromote(10 * 24 * time.Hour)
 
-	noCaptured := contracts.Node{Key: "agents/a/x", Meta: map[string]string{
-		contracts.MetaLastSeen: now.Format(time.RFC3339),
+	noCaptured := memory.Node{Key: "agents/a/x", Meta: map[string]string{
+		memory.MetaLastSeen: now.Format(time.RFC3339),
 	}}
 	if l.promoteEligible(noCaptured) {
 		t.Error("missing capturedAt must fail eligibility, not panic")
 	}
-	badStamp := contracts.Node{Key: "agents/a/x", Meta: map[string]string{
-		"capturedAt":           "not-a-time",
-		contracts.MetaLastSeen: now.Format(time.RFC3339),
+	badStamp := memory.Node{Key: "agents/a/x", Meta: map[string]string{
+		"capturedAt":        "not-a-time",
+		memory.MetaLastSeen: now.Format(time.RFC3339),
 	}}
 	if l.promoteEligible(badStamp) {
 		t.Error("unparseable capturedAt must fail eligibility")
@@ -83,7 +83,7 @@ func TestPromoteEligibleBadTimestamps(t *testing.T) {
 }
 
 func TestSetPromoteDisabledByDefault(t *testing.T) {
-	l := NewLearner(nil, "s", contracts.MemoryScope{}, plainExt{}, "", 0)
+	l := NewLearner(nil, "s", memory.Scope{}, plainExt{}, "", 0)
 	if l.promoteMinAge != 0 {
 		t.Fatalf("promoteMinAge = %v, want 0 (disabled by default)", l.promoteMinAge)
 	}
@@ -96,8 +96,8 @@ func TestPromotedKey(t *testing.T) {
 	}
 }
 
-func promoteLearner(mem contracts.Memory, minAgeDays int) *Learner {
-	l := NewLearner(mem, "s", contracts.MemoryScope{
+func promoteLearner(mem memory.Memory, minAgeDays int) *Learner {
+	l := NewLearner(mem, "s", memory.Scope{
 		Project: "projects/p",
 		Agent:   "agents/a",
 	}, plainExt{}, "", 0)
@@ -106,7 +106,7 @@ func promoteLearner(mem contracts.Memory, minAgeDays int) *Learner {
 }
 
 func TestPromoteDisabledIsNoop(t *testing.T) {
-	mem := &mergeMem{nodes: []contracts.Node{promoNode("agents/a/skills/x", contracts.StateActive, 20)}}
+	mem := &mergeMem{nodes: []memory.Node{promoNode("agents/a/skills/x", memory.StateActive, 20)}}
 	l := promoteLearner(mem, 0)
 	if err := l.Promote(context.Background()); err != nil {
 		t.Fatalf("Promote: %v", err)
@@ -117,8 +117,8 @@ func TestPromoteDisabledIsNoop(t *testing.T) {
 }
 
 func TestPromoteNoScopeIsNoop(t *testing.T) {
-	mem := &mergeMem{nodes: []contracts.Node{promoNode("agents/a/skills/x", contracts.StateActive, 20)}}
-	l := NewLearner(mem, "s", contracts.MemoryScope{Agent: "agents/a"}, plainExt{}, "", 0)
+	mem := &mergeMem{nodes: []memory.Node{promoNode("agents/a/skills/x", memory.StateActive, 20)}}
+	l := NewLearner(mem, "s", memory.Scope{Agent: "agents/a"}, plainExt{}, "", 0)
 	l.SetPromote(10 * 24 * time.Hour)
 	if err := l.Promote(context.Background()); err != nil {
 		t.Fatalf("Promote: %v", err)
@@ -129,15 +129,15 @@ func TestPromoteNoScopeIsNoop(t *testing.T) {
 }
 
 func TestPromoteHappyPath(t *testing.T) {
-	orig := promoNode("agents/a/skills/x", contracts.StateActive, 20)
+	orig := promoNode("agents/a/skills/x", memory.StateActive, 20)
 	orig.Body = "retry with backoff"
-	mem := &mergeMem{nodes: []contracts.Node{orig}}
+	mem := &mergeMem{nodes: []memory.Node{orig}}
 	l := promoteLearner(mem, 10)
 	if err := l.Promote(context.Background()); err != nil {
 		t.Fatalf("Promote: %v", err)
 	}
 	assertSharedCopy(t, mem, orig.Body)
-	assertOriginalLabeled(t, mem, orig.Meta[contracts.MetaLastSeen])
+	assertOriginalLabeled(t, mem, orig.Meta[memory.MetaLastSeen])
 	assertPromotedLink(t, mem)
 }
 
@@ -164,11 +164,11 @@ func assertOriginalLabeled(t *testing.T, mem *mergeMem, lastSeen string) {
 	if labeled == nil || labeled.Meta[MetaPromotedTo] != "projects/p/skills/x" {
 		t.Fatalf("original not labeled with promotedTo: %+v", labeled)
 	}
-	if labeled.Meta[contracts.MetaState] != contracts.StateActive {
-		t.Errorf("original state changed to %q", labeled.Meta[contracts.MetaState])
+	if labeled.Meta[memory.MetaState] != memory.StateActive {
+		t.Errorf("original state changed to %q", labeled.Meta[memory.MetaState])
 	}
-	if labeled.Meta[contracts.MetaLastSeen] != lastSeen {
-		t.Errorf("original lastSeen bumped: %q", labeled.Meta[contracts.MetaLastSeen])
+	if labeled.Meta[memory.MetaLastSeen] != lastSeen {
+		t.Errorf("original lastSeen bumped: %q", labeled.Meta[memory.MetaLastSeen])
 	}
 }
 
@@ -183,7 +183,7 @@ func assertPromotedLink(t *testing.T, mem *mergeMem) {
 }
 
 func TestPromoteScopeIsolation(t *testing.T) {
-	mem := &mergeMem{nodes: []contracts.Node{promoNode("agents/other/skills/x", contracts.StateActive, 20)}}
+	mem := &mergeMem{nodes: []memory.Node{promoNode("agents/other/skills/x", memory.StateActive, 20)}}
 	l := promoteLearner(mem, 10)
 	if err := l.Promote(context.Background()); err != nil {
 		t.Fatalf("Promote: %v", err)
@@ -194,7 +194,7 @@ func TestPromoteScopeIsolation(t *testing.T) {
 }
 
 func TestPromoteIdempotentRerun(t *testing.T) {
-	mem := &mergeMem{nodes: []contracts.Node{promoNode("agents/a/skills/x", contracts.StateActive, 20)}}
+	mem := &mergeMem{nodes: []memory.Node{promoNode("agents/a/skills/x", memory.StateActive, 20)}}
 	l := promoteLearner(mem, 10)
 	if err := l.Promote(context.Background()); err != nil {
 		t.Fatalf("Promote 1: %v", err)
@@ -215,9 +215,9 @@ func TestPromoteIdempotentRerun(t *testing.T) {
 
 func TestPromoteBestEffortOnRecordError(t *testing.T) {
 	mem := &mergeMem{
-		nodes: []contracts.Node{
-			promoNode("agents/a/skills/x", contracts.StateActive, 20),
-			promoNode("agents/a/skills/y", contracts.StateActive, 20),
+		nodes: []memory.Node{
+			promoNode("agents/a/skills/x", memory.StateActive, 20),
+			promoNode("agents/a/skills/y", memory.StateActive, 20),
 		},
 		recErrOn: "projects/p/skills/x",
 	}
@@ -237,7 +237,7 @@ func TestPromoteBestEffortOnRecordError(t *testing.T) {
 }
 
 func TestConsolidateRunsPromoteAfterMerge(t *testing.T) {
-	mem := &mergeMem{nodes: []contracts.Node{promoNode("agents/a/skills/x", contracts.StateActive, 20)}}
+	mem := &mergeMem{nodes: []memory.Node{promoNode("agents/a/skills/x", memory.StateActive, 20)}}
 	l := promoteLearner(mem, 10)
 	l.now = func() time.Time { return time.Date(2026, 1, 21, 0, 0, 0, 0, time.UTC) }
 	if err := l.Consolidate(context.Background()); err != nil {
@@ -258,7 +258,7 @@ func TestMergeSkipsPromotedOriginal(t *testing.T) {
 	a := stale("agents/a/skills/x", "http")
 	a.Meta[MetaPromotedTo] = "projects/p/skills/x"
 	b := stale("agents/a/skills/y", "http")
-	mem := &mergeMem{nodes: []contracts.Node{a, b}}
+	mem := &mergeMem{nodes: []memory.Node{a, b}}
 	f := &fakeMerger{result: nil}
 	l := learnerWith(mem, f, 2, 40)
 	if err := l.Merge(context.Background()); err != nil {

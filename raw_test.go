@@ -7,12 +7,13 @@ import (
 	"time"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
-func rawNodes(mem *recMem) map[string]contracts.Node {
-	out := make(map[string]contracts.Node)
+func rawNodes(mem *recMem) map[string]memory.Node {
+	out := make(map[string]memory.Node)
 	for k, n := range mem.nodes {
-		if n.Kind == contracts.KindTranscript {
+		if n.Kind == memory.KindTranscript {
 			out[k] = n
 		}
 	}
@@ -21,7 +22,7 @@ func rawNodes(mem *recMem) map[string]contracts.Node {
 
 func TestObserveRecordsRawTurnWhenEnabled(t *testing.T) {
 	mem := newRec()
-	l := NewLearner(mem, "sess-1", contracts.MemoryScope{}, nil, "", 0)
+	l := NewLearner(mem, "sess-1", memory.Scope{}, nil, "", 0)
 	l.now = func() time.Time { return time.Date(2026, 1, 21, 9, 0, 0, 0, time.UTC) }
 	l.SetRawArchive(true)
 	ctx := context.Background()
@@ -57,7 +58,7 @@ func TestRawSurvivesLearnerRestart(t *testing.T) {
 	ctx := context.Background()
 
 	run := func(at time.Time, content, reply string) {
-		l := NewLearner(mem, "sess-1", contracts.MemoryScope{}, nil, "", 0)
+		l := NewLearner(mem, "sess-1", memory.Scope{}, nil, "", 0)
 		l.now = func() time.Time { return at }
 		l.SetRawArchive(true)
 		if err := l.Observe(ctx, contracts.Prompt{Author: "alice", Content: content}, reply); err != nil {
@@ -84,7 +85,7 @@ func TestRawSurvivesLearnerRestart(t *testing.T) {
 
 func TestRawKeyConfinesSessionTail(t *testing.T) {
 	mem := newRec()
-	l := NewLearner(mem, "team/../evil", contracts.MemoryScope{}, nil, "", 0)
+	l := NewLearner(mem, "team/../evil", memory.Scope{}, nil, "", 0)
 	l.now = func() time.Time { return time.Date(2026, 1, 21, 9, 0, 0, 0, time.UTC) }
 	l.SetRawArchive(true)
 	if err := l.Observe(context.Background(), contracts.Prompt{Author: "a", Content: "x"}, "y"); err != nil {
@@ -99,13 +100,13 @@ func TestRawKeyConfinesSessionTail(t *testing.T) {
 
 func TestObserveSkipsRawWhenDisabled(t *testing.T) {
 	mem := newRec()
-	l := NewLearner(mem, "sess-1", contracts.MemoryScope{}, nil, "", 0)
+	l := NewLearner(mem, "sess-1", memory.Scope{}, nil, "", 0)
 	ctx := context.Background()
 	if err := l.Observe(ctx, contracts.Prompt{Author: "a", Content: "x"}, "y"); err != nil {
 		t.Fatal(err)
 	}
 	for k, n := range mem.nodes {
-		if n.Kind == contracts.KindTranscript {
+		if n.Kind == memory.KindTranscript {
 			t.Fatalf("raw node %q written with raw-archive off; must be no-op", k)
 		}
 	}

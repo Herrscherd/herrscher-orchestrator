@@ -11,6 +11,8 @@ import (
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
 	"github.com/Herrscherd/herrscher-contracts/i18n"
+	"github.com/Herrscherd/herrscher-contracts/memory"
+	"github.com/Herrscherd/herrscher-contracts/plugin"
 )
 
 func TestStalenessFromConfigUsesDefaultsWhenUnsetAndFailsOnGarbage(t *testing.T) {
@@ -34,7 +36,7 @@ func TestStalenessFromConfigUsesDefaultsWhenUnsetAndFailsOnGarbage(t *testing.T)
 
 func TestNewOrchestratorRefusesAnInvalidIdleHours(t *testing.T) {
 	cfg := contracts.PluginConfig{Settings: map[string]string{"idle-days": "7", "idle-hours": "two"}}
-	_, err := newLearnerFromConfig(cfg, newRec(), contracts.MemoryScope{}, plainExt{})
+	_, err := newLearnerFromConfig(cfg, newRec(), memory.Scope{}, plainExt{})
 	if settingErr, ok := errors.AsType[*SettingError](err); !ok || settingErr.Key != "idle-hours" {
 		t.Fatalf("invalid idle-hours error = %v, want a SettingError naming idle-hours", err)
 	}
@@ -42,7 +44,7 @@ func TestNewOrchestratorRefusesAnInvalidIdleHours(t *testing.T) {
 
 func TestManifestHasPromoteSetting(t *testing.T) {
 	var found *contracts.Setting
-	for _, p := range contracts.Default.Orchestrators() {
+	for _, p := range plugin.Default.Orchestrators() {
 		if p.Manifest.Category != contracts.CategoryOrchestrator {
 			continue
 		}
@@ -66,7 +68,7 @@ func TestManifestHasIdleSettings(t *testing.T) {
 		"idle-hours": "MEMORY_IDLE_HOURS",
 	}
 	found := make(map[string]string)
-	for _, p := range contracts.Default.Orchestrators() {
+	for _, p := range plugin.Default.Orchestrators() {
 		if p.Manifest.Category != contracts.CategoryOrchestrator {
 			continue
 		}
@@ -86,7 +88,7 @@ func TestManifestHasIdleSettings(t *testing.T) {
 
 func TestManifestHasRawArchiveSetting(t *testing.T) {
 	var found *contracts.Setting
-	for _, o := range contracts.Default.Orchestrators() {
+	for _, o := range plugin.Default.Orchestrators() {
 		for i := range o.Manifest.Config {
 			if o.Manifest.Config[i].Key == "raw-archive" {
 				found = &o.Manifest.Config[i]
@@ -102,14 +104,14 @@ func TestManifestHasRawArchiveSetting(t *testing.T) {
 }
 
 func TestOrchestratorFactoryWiresStaleness(t *testing.T) {
-	var plugin contracts.Plugin
-	for _, p := range contracts.Default.Orchestrators() {
+	var declared plugin.Plugin
+	for _, p := range plugin.Default.Orchestrators() {
 		if p.Orchestrator != nil {
-			plugin = p
+			declared = p
 			break
 		}
 	}
-	if plugin.Orchestrator == nil {
+	if declared.Orchestrator == nil {
 		t.Fatal("no orchestrator plugin registered")
 	}
 	cfg := contracts.PluginConfig{Settings: map[string]string{
@@ -117,7 +119,7 @@ func TestOrchestratorFactoryWiresStaleness(t *testing.T) {
 		"stale-days":   "10",
 		"archive-days": "20",
 	}}
-	o, err := plugin.Orchestrator(context.Background(), cfg, nil)
+	o, err := declared.Orchestrator(context.Background(), cfg, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +216,7 @@ type rawRecordFailMem struct {
 	*fakeMem
 }
 
-func (m rawRecordFailMem) Record(ctx context.Context, n contracts.Node) error {
+func (m rawRecordFailMem) Record(ctx context.Context, n memory.Node) error {
 	if strings.HasPrefix(n.Key, "raw/") {
 		return errBoom
 	}
