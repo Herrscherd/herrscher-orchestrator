@@ -6,34 +6,37 @@ import (
 	"testing"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/command"
+	"github.com/Herrscherd/herrscher-contracts/memory"
+	"github.com/Herrscherd/herrscher-contracts/plugin"
 )
 
-func lendOver(mem contracts.Memory) contracts.MemoryLender {
-	return func(_ context.Context, use func(contracts.Memory) (contracts.Result, error)) (contracts.Result, error) {
+func lendOver(mem memory.Memory) plugin.MemoryLender {
+	return func(_ context.Context, use func(memory.Memory) (contracts.Result, error)) (contracts.Result, error) {
 		return use(mem)
 	}
 }
 
-func mountedMemoryTree(t *testing.T, lend contracts.MemoryLender) *contracts.Tree {
+func mountedMemoryTree(t *testing.T, lend plugin.MemoryLender) *command.Tree {
 	t.Helper()
 	families, err := memoryCommands(lend)
 	if err != nil {
 		t.Fatalf("declaring the memory commands: %v", err)
 	}
-	var tree contracts.Tree
+	var tree command.Tree
 	for index := range families {
-		if err := tree.Insert(contracts.PluginRoot(), families[index]); err != nil {
+		if err := tree.Insert(command.PluginRoot(), families[index]); err != nil {
 			t.Fatalf("mounting the memory commands: %v", err)
 		}
 	}
 	return &tree
 }
 
-func leafAt(t *testing.T, tree *contracts.Tree, family, command string) contracts.MountedLeaf {
+func leafAt(t *testing.T, tree *command.Tree, family, commandLine string) command.MountedLeaf {
 	t.Helper()
-	leaf, rest, ok := tree.Lookup([]string{family, command})
+	leaf, rest, ok := tree.Lookup([]string{family, commandLine})
 	if !ok || len(rest) != 0 {
-		t.Fatalf("no command %s %s", family, command)
+		t.Fatalf("no command %s %s", family, commandLine)
 	}
 	return leaf
 }
@@ -54,21 +57,21 @@ func TestMemoryCommandsDeclareTheirEffectsAndFolder(t *testing.T) {
 	if approve.Effect != contracts.EffectAdmin || approve.Resource != contracts.ResourceFolder {
 		t.Fatalf("skill approve declares effect %v on %v, want admin on the folder", approve.Effect, approve.Resource)
 	}
-	if approve.Sessions != contracts.SessionNever {
+	if approve.Sessions != command.SessionNever {
 		t.Fatalf("skill approve sessions = %v, want never, as an admin command under the plugin root", approve.Sessions)
 	}
 }
 
 func TestMemoryCommandsBorrowTheMemoryThroughTheLender(t *testing.T) {
 	mem := newRestoreMem()
-	mem.nodes["facts/x"] = contracts.Node{Key: "facts/x"}
+	mem.nodes["facts/x"] = memory.Node{Key: "facts/x"}
 	lends := 0
-	lend := func(_ context.Context, use func(contracts.Memory) (contracts.Result, error)) (contracts.Result, error) {
+	lend := func(_ context.Context, use func(memory.Memory) (contracts.Result, error)) (contracts.Result, error) {
 		lends++
 		return use(mem)
 	}
 	tree := mountedMemoryTree(t, lend)
-	if _, err := leafAt(t, tree, "memory", "restore").Exec(context.Background(), contracts.Input{Args: map[string]string{"key": "facts/x"}}); err != nil {
+	if _, err := leafAt(t, tree, "memory", "restore").Exec(context.Background(), command.Input{Args: map[string]string{"key": "facts/x"}}); err != nil {
 		t.Fatal(err)
 	}
 	if lends != 1 {
@@ -79,16 +82,16 @@ func TestMemoryCommandsBorrowTheMemoryThroughTheLender(t *testing.T) {
 func TestRestoreRefusesAMergedOriginalUnlessForced(t *testing.T) {
 	ctx := context.Background()
 	mem := newRestoreMem()
-	mem.nodes["facts/x"] = contracts.Node{Key: "facts/x", Meta: map[string]string{
-		contracts.MetaState: contracts.StateArchived,
-		MetaMergedInto:      "facts/umbrella",
+	mem.nodes["facts/x"] = memory.Node{Key: "facts/x", Meta: map[string]string{
+		memory.MetaState: memory.StateArchived,
+		MetaMergedInto:   "facts/umbrella",
 	}}
 	restore := leafAt(t, mountedMemoryTree(t, lendOver(mem)), "memory", "restore")
 
-	if _, err := restore.Exec(ctx, contracts.Input{Args: map[string]string{"key": "facts/x"}}); !errors.Is(err, ErrMergedOriginal) {
+	if _, err := restore.Exec(ctx, command.Input{Args: map[string]string{"key": "facts/x"}}); !errors.Is(err, ErrMergedOriginal) {
 		t.Fatalf("restore without force = %v, want ErrMergedOriginal", err)
 	}
-	result, err := restore.Exec(ctx, contracts.Input{Args: map[string]string{"key": "facts/x", "force": "true"}})
+	result, err := restore.Exec(ctx, command.Input{Args: map[string]string{"key": "facts/x", "force": "true"}})
 	if err != nil {
 		t.Fatalf("restore with force = %v, want it to detach the original", err)
 	}
@@ -101,13 +104,13 @@ func TestRestoreRefusesAMergedOriginalUnlessForced(t *testing.T) {
 }
 
 type recallFailingMemory struct {
-	contracts.Memory
+	memory.Memory
 
 	err error
 }
 
-func (m recallFailingMemory) Recall(context.Context, string, int) (contracts.Subgraph, error) {
-	return contracts.Subgraph{}, m.err
+func (m recallFailingMemory) Recall(context.Context, string, int) (memory.Subgraph, error) {
+	return memory.Subgraph{}, m.err
 }
 
 func TestApprovalFailureCarriesUnexpectedNotice(t *testing.T) {
@@ -133,7 +136,7 @@ func TestApprovalFailureKeepsAnExistingNotice(t *testing.T) {
 func TestSkillApproveFailureTravelsAsAnUnexpectedNotice(t *testing.T) {
 	mem := recallFailingMemory{err: errors.New("store locked")}
 	approve := leafAt(t, mountedMemoryTree(t, lendOver(mem)), "skill", "approve")
-	_, err := approve.Exec(context.Background(), contracts.Input{Args: map[string]string{"key": "skills/x"}})
+	_, err := approve.Exec(context.Background(), command.Input{Args: map[string]string{"key": "skills/x"}})
 	noticed, ok := errors.AsType[contracts.NoticeError](err)
 	if !ok {
 		t.Fatal("a skill approval failure must be a NoticeError")
@@ -146,30 +149,30 @@ func TestSkillApproveFailureTravelsAsAnUnexpectedNotice(t *testing.T) {
 func TestSkillApproveIsReadBackByTheApprovedMeta(t *testing.T) {
 	ctx := context.Background()
 	mem := newRestoreMem()
-	mem.nodes["skills/x"] = contracts.Node{Key: "skills/x", Kind: contracts.KindSkill}
+	mem.nodes["skills/x"] = memory.Node{Key: "skills/x", Kind: memory.KindSkill}
 	approve := leafAt(t, mountedMemoryTree(t, lendOver(mem)), "skill", "approve")
 
-	if mem.nodes["skills/x"].Meta[contracts.MetaApproved] != "" {
+	if mem.nodes["skills/x"].Meta[memory.MetaApproved] != "" {
 		t.Fatal("a skill nobody approved reads as approved")
 	}
-	result, err := approve.Exec(ctx, contracts.Input{Args: map[string]string{"key": "skills/x"}})
+	result, err := approve.Exec(ctx, command.Input{Args: map[string]string{"key": "skills/x"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if notice, ok := result.Notice(); !ok || notice.Code != contracts.CodeSkillApproved {
 		t.Fatalf("approve replied %v, want the skill.approved notice", result)
 	}
-	if mem.nodes["skills/x"].Meta[contracts.MetaApproved] == "" {
+	if mem.nodes["skills/x"].Meta[memory.MetaApproved] == "" {
 		t.Fatal("an approved skill reads as not approved")
 	}
-	result, err = approve.Exec(ctx, contracts.Input{Args: map[string]string{"key": "skills/x", "revoke": "true"}})
+	result, err = approve.Exec(ctx, command.Input{Args: map[string]string{"key": "skills/x", "revoke": "true"}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if notice, ok := result.Notice(); !ok || notice.Code != contracts.CodeSkillRevoked {
 		t.Fatalf("revoke replied %v, want the skill.revoked notice", result)
 	}
-	if mem.nodes["skills/x"].Meta[contracts.MetaApproved] != "" {
+	if mem.nodes["skills/x"].Meta[memory.MetaApproved] != "" {
 		t.Fatal("a revoked skill still reads as approved")
 	}
 }

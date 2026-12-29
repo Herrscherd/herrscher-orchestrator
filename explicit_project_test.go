@@ -6,11 +6,12 @@ import (
 	"testing"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
 func TestExplicitProjectConsolidationWritesNothingUnderProject(t *testing.T) {
 	mem := newRec()
-	scope := contracts.MemoryScope{Project: "projects/game", Agent: "agents/scripter"}
+	scope := memory.Scope{Project: "projects/game", Agent: "agents/scripter"}
 	l := NewLearner(mem, "alpha", scope, &fakeExtractor{}, "", 1)
 	l.SetExplicitProject(true)
 
@@ -37,8 +38,8 @@ func TestExplicitProjectConsolidationWritesNothingUnderProject(t *testing.T) {
 
 func TestExplicitProjectStillRecallsProjectMemory(t *testing.T) {
 	mem := newRec()
-	mem.nodes["projects/game"] = contracts.Node{Key: "projects/game", Title: "règles du jeu", Body: "DataStore interdit côté client"}
-	l := NewLearner(mem, "alpha", contracts.MemoryScope{Project: "projects/game"}, &fakeExtractor{}, "", 0)
+	mem.nodes["projects/game"] = memory.Node{Key: "projects/game", Title: "règles du jeu", Body: "DataStore interdit côté client"}
+	l := NewLearner(mem, "alpha", memory.Scope{Project: "projects/game"}, &fakeExtractor{}, "", 0)
 	l.SetExplicitProject(true)
 
 	if got := l.Context(context.Background()); !strings.Contains(got, "DataStore interdit côté client") {
@@ -48,7 +49,7 @@ func TestExplicitProjectStillRecallsProjectMemory(t *testing.T) {
 
 func TestConsolidationStillFilesUnderProjectWithoutExplicitSetting(t *testing.T) {
 	mem := newRec()
-	scope := contracts.MemoryScope{Project: "projects/game", Agent: "agents/scripter"}
+	scope := memory.Scope{Project: "projects/game", Agent: "agents/scripter"}
 	l := NewLearner(mem, "alpha", scope, &fakeExtractor{}, "", 1)
 
 	if err := l.Observe(context.Background(), contracts.Prompt{Author: "shan", Content: "ajoute DataStore"}, "noté"); err != nil {
@@ -64,7 +65,7 @@ func TestConsolidationStillFilesUnderProjectWithoutExplicitSetting(t *testing.T)
 
 func TestExplicitProjectDisablesPromoteAndMerge(t *testing.T) {
 	t.Run("promote", func(t *testing.T) {
-		mem := &mergeMem{nodes: []contracts.Node{promoNode("agents/a/skills/x", contracts.StateActive, 20)}}
+		mem := &mergeMem{nodes: []memory.Node{promoNode("agents/a/skills/x", memory.StateActive, 20)}}
 		l := promoteLearner(mem, 10)
 		l.SetExplicitProject(true)
 		if err := l.Promote(context.Background()); err != nil {
@@ -75,9 +76,9 @@ func TestExplicitProjectDisablesPromoteAndMerge(t *testing.T) {
 		}
 	})
 	t.Run("merge", func(t *testing.T) {
-		mem := &mergeMem{nodes: []contracts.Node{stale("facts/a", "d"), stale("facts/b", "d")}}
+		mem := &mergeMem{nodes: []memory.Node{stale("facts/a", "d"), stale("facts/b", "d")}}
 		f := &fakeMerger{result: []Umbrella{{
-			Node:   contracts.Node{Key: "facts/umbrella", Body: "fused"},
+			Node:   memory.Node{Key: "facts/umbrella", Body: "fused"},
 			Merged: []string{"facts/a", "facts/b"},
 		}}}
 		l := learnerWith(mem, f, 2, 40)
@@ -91,7 +92,7 @@ func TestExplicitProjectDisablesPromoteAndMerge(t *testing.T) {
 	})
 }
 
-func explicitFlagOf(t *testing.T, orch contracts.Orchestrator) bool {
+func explicitFlagOf(t *testing.T, orch memory.Orchestrator) bool {
 	t.Helper()
 	switch o := orch.(type) {
 	case *Learner:

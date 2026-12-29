@@ -6,6 +6,7 @@ import (
 	"time"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
 // ErrMergedOriginal is returned by Restore for a node folded into an umbrella,
@@ -44,7 +45,7 @@ func withClock(clock func() time.Time) RestoreOption {
 // its last-seen time, so the next Sweep does not age it out again. It returns
 // the state the node had before. It refuses a merged original unless Force(true)
 // is passed.
-func Restore(ctx context.Context, mem contracts.Memory, key string, opts ...RestoreOption) (string, error) {
+func Restore(ctx context.Context, mem memory.Memory, key string, opts ...RestoreOption) (string, error) {
 	cfg := restoreConfig{clock: time.Now}
 	for _, o := range opts {
 		o(&cfg)
@@ -57,15 +58,15 @@ func Restore(ctx context.Context, mem contracts.Memory, key string, opts ...Rest
 	if root.Meta[MetaMergedInto] != "" && !cfg.force {
 		return "", ErrMergedOriginal
 	}
-	prior := root.Meta[contracts.MetaState]
+	prior := root.Meta[memory.MetaState]
 	if prior == "" {
-		prior = contracts.StateActive
+		prior = memory.StateActive
 	}
 	if root.Meta == nil {
 		root.Meta = make(map[string]string)
 	}
-	root.Meta[contracts.MetaState] = contracts.StateActive
-	root.Meta[contracts.MetaLastSeen] = cfg.clock().UTC().Format(time.RFC3339)
+	root.Meta[memory.MetaState] = memory.StateActive
+	root.Meta[memory.MetaLastSeen] = cfg.clock().UTC().Format(time.RFC3339)
 	umbrella := ""
 	if cfg.force {
 		umbrella = root.Meta[MetaMergedInto]
@@ -89,7 +90,7 @@ func (l *Learner) Restore(ctx context.Context, key string, opts ...RestoreOption
 	prior, err := Restore(ctx, l.mem, key, opts...)
 	if err == nil {
 		l.mu.Lock()
-		l.transitions = append(l.transitions, Transition{Key: key, From: prior, To: contracts.StateActive, Kind: TransitionRestore})
+		l.transitions = append(l.transitions, Transition{Key: key, From: prior, To: memory.StateActive, Kind: TransitionRestore})
 		l.mu.Unlock()
 	}
 	return err

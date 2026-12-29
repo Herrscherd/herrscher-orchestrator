@@ -5,14 +5,14 @@ import (
 	"math"
 	"strings"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
 const bytesPerToken = 4
 
 const lineBreak = "\n"
 
-var _ contracts.MessageContext = (*Curator)(nil)
+var _ memory.MessageContext = (*Curator)(nil)
 
 // ContextFor returns the memory block for message, framed as Context frames it: the
 // nodes recalled for message, most relevant first, stand in for the digest, and the
@@ -30,7 +30,7 @@ func (c *Curator) ContextFor(ctx context.Context, message string, maxTokens int)
 }
 
 // ContextForWithItems is ContextFor with the nodes its block carries: a node is written and counted once, even when the search and the pending results both return it, and it counts when at least one of its lines is written, even if the cap cut its remaining lines.
-func (c *Curator) ContextForWithItems(ctx context.Context, message string, maxTokens int) (string, []contracts.Node) {
+func (c *Curator) ContextForWithItems(ctx context.Context, message string, maxTokens int) (string, []memory.Node) {
 	message = strings.TrimSpace(message)
 	if c.mem == nil || message == "" || maxTokens <= 0 {
 		return "", nil
@@ -53,10 +53,10 @@ func tokenBudget(maxTokens int) int {
 type digestLine struct {
 	text    string
 	heading bool
-	source  *contracts.Node
+	source  *memory.Node
 }
 
-func recalledLines(nodes []contracts.Node) []digestLine {
+func recalledLines(nodes []memory.Node) []digestLine {
 	var lines []digestLine
 	for _, node := range nodes {
 		if title := oneline(node.Title, maxContentChars); title != "" {
@@ -71,9 +71,9 @@ func recalledLines(nodes []contracts.Node) []digestLine {
 	return lines
 }
 
-func writtenNodes(lines []digestLine) []contracts.Node {
-	var nodes []contracts.Node
-	var last *contracts.Node
+func writtenNodes(lines []digestLine) []memory.Node {
+	var nodes []memory.Node
+	var last *memory.Node
 	for _, line := range lines {
 		if line.source != last {
 			nodes = append(nodes, *line.source)
@@ -85,7 +85,7 @@ func writtenNodes(lines []digestLine) []contracts.Node {
 
 type nodeSet map[string]bool
 
-func newNodeSet(nodes []contracts.Node) nodeSet {
+func newNodeSet(nodes []memory.Node) nodeSet {
 	set := make(nodeSet, len(nodes))
 	for _, node := range nodes {
 		set[node.Key] = true
@@ -93,7 +93,7 @@ func newNodeSet(nodes []contracts.Node) nodeSet {
 	return set
 }
 
-func (s nodeSet) add(node contracts.Node) bool {
+func (s nodeSet) add(node memory.Node) bool {
 	if s[node.Key] {
 		return false
 	}
@@ -101,8 +101,8 @@ func (s nodeSet) add(node contracts.Node) bool {
 	return true
 }
 
-func (s nodeSet) takeNew(nodes []contracts.Node) []contracts.Node {
-	var fresh []contracts.Node
+func (s nodeSet) takeNew(nodes []memory.Node) []memory.Node {
+	var fresh []memory.Node
 	for _, node := range nodes {
 		if s.add(node) {
 			fresh = append(fresh, node)
@@ -111,7 +111,7 @@ func (s nodeSet) takeNew(nodes []contracts.Node) []contracts.Node {
 	return fresh
 }
 
-func withoutNodes(lines []digestLine, nodes []contracts.Node) []digestLine {
+func withoutNodes(lines []digestLine, nodes []memory.Node) []digestLine {
 	written := newNodeSet(nodes)
 	var rest []digestLine
 	for _, line := range lines {
@@ -131,10 +131,10 @@ type frameReport struct {
 	recallAlone  int
 	recallKept   int
 	recallTotal  int
-	written      []contracts.Node
+	written      []memory.Node
 }
 
-func (c *Curator) frameWithin(lines []digestLine, limit int) (string, []contracts.Node) {
+func (c *Curator) frameWithin(lines []digestLine, limit int) (string, []memory.Node) {
 	c.pendingMu.Lock()
 	frame, report := c.frameLocked(lines, limit)
 	c.pendingMu.Unlock()

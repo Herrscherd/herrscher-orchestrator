@@ -7,14 +7,14 @@ import (
 	"testing"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
 func TestSetScopeRedirectsWhatIsRemembered(t *testing.T) {
 	mem := newFake()
-	c := NewScoped(mem, "s", contracts.MemoryScope{Project: contracts.ProjectKey("herrscher")})
+	c := NewScoped(mem, "s", memory.Scope{Project: memory.ProjectKey("herrscher")})
 	c.React(context.Background(), "<remember>the launch guess</remember>")
-	c.SetScope(contracts.MemoryScope{Project: contracts.ProjectKey("neublox")})
+	c.SetScope(memory.Scope{Project: memory.ProjectKey("neublox")})
 	c.React(context.Background(), "<remember>what it really was</remember>")
 
 	var before, after bool
@@ -38,7 +38,7 @@ type gatedRecordMem struct {
 	once    sync.Once
 }
 
-func (m *gatedRecordMem) Record(ctx context.Context, n contracts.Node) error {
+func (m *gatedRecordMem) Record(ctx context.Context, n memory.Node) error {
 	m.once.Do(func() {
 		close(m.entered)
 		<-m.release
@@ -57,10 +57,10 @@ func (e fixedExtractor) Extract(context.Context, string, string) ([]Candidate, e
 func TestSetScopeIsSafeAlongsideAConsolidate(t *testing.T) {
 	mem := &gatedRecordMem{fakeMem: newFake(), entered: make(chan struct{}), release: make(chan struct{})}
 	ex := fixedExtractor{candidates: []Candidate{
-		{Node: contracts.Node{Key: "fact/one", Title: "one", Body: "first"}},
-		{Node: contracts.Node{Key: "fact/two", Title: "two", Body: "second"}},
+		{Node: memory.Node{Key: "fact/one", Title: "one", Body: "first"}},
+		{Node: memory.Node{Key: "fact/two", Title: "two", Body: "second"}},
 	}}
-	l := NewLearner(mem, "s", contracts.MemoryScope{Project: contracts.ProjectKey("a")}, ex, "", 0)
+	l := NewLearner(mem, "s", memory.Scope{Project: memory.ProjectKey("a")}, ex, "", 0)
 
 	consolidated := make(chan error, 1)
 	go func() { consolidated <- l.Consolidate(context.Background()) }()
@@ -68,7 +68,7 @@ func TestSetScopeIsSafeAlongsideAConsolidate(t *testing.T) {
 
 	scoped := make(chan struct{})
 	go func() {
-		l.SetScope(contracts.MemoryScope{Project: contracts.ProjectKey("b")})
+		l.SetScope(memory.Scope{Project: memory.ProjectKey("b")})
 		close(scoped)
 	}()
 	select {
@@ -86,7 +86,7 @@ func TestSetScopeIsSafeAlongsideAConsolidate(t *testing.T) {
 	for _, link := range mem.links {
 		filedUnder[link[1]] = link[0]
 	}
-	before := contracts.ProjectKey("a")
+	before := memory.ProjectKey("a")
 	for _, key := range []string{"fact/one", "fact/two"} {
 		if got := filedUnder[key]; got != before {
 			t.Fatalf("%s filed under %q, want %q: one pass must not straddle a re-scope", key, got, before)

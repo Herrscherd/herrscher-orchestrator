@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
 // MetaPromotedTo is set on a private original once its shared copy exists; its
@@ -26,19 +26,19 @@ func (l *Learner) SetPromote(minAge time.Duration) {
 	l.promoteMinAge = minAge
 }
 
-func (l *Learner) promoteEligible(node contracts.Node) bool {
-	state := node.Meta[contracts.MetaState]
-	if state != "" && state != contracts.StateActive {
+func (l *Learner) promoteEligible(node memory.Node) bool {
+	state := node.Meta[memory.MetaState]
+	if state != "" && state != memory.StateActive {
 		return false
 	}
 	if node.Meta[MetaMergedInto] != "" || node.Meta[MetaPromotedTo] != "" {
 		return false
 	}
-	if node.Kind == contracts.KindSkill && node.Meta[contracts.MetaApproved] == "" {
+	if node.Kind == memory.KindSkill && node.Meta[memory.MetaApproved] == "" {
 		return false
 	}
 	capturedAt, err1 := time.Parse(time.RFC3339, node.Meta[metaCapturedAt])
-	lastSeen, err2 := time.Parse(time.RFC3339, node.Meta[contracts.MetaLastSeen])
+	lastSeen, err2 := time.Parse(time.RFC3339, node.Meta[memory.MetaLastSeen])
 	if err1 != nil || err2 != nil {
 		return false
 	}
@@ -70,7 +70,7 @@ func (l *Learner) sharedKeyTaken(ctx context.Context, target string) bool {
 	return recalled.Root.Meta[MetaPromotedFrom] == ""
 }
 
-func (l *Learner) applyPromotion(ctx context.Context, node contracts.Node) error {
+func (l *Learner) applyPromotion(ctx context.Context, node memory.Node) error {
 	scope := l.scopeOf()
 	dup := node
 	dup.Key = promotedKey(scope.Project, node.Key)
@@ -81,7 +81,7 @@ func (l *Learner) applyPromotion(ctx context.Context, node contracts.Node) error
 		l.log.Warn("memory: skipping promotion over an unrelated shared node", "from", node.Key, "to", dup.Key)
 		return nil
 	}
-	if err := contracts.RecordShared(ctx, l.mem, scope, dup); err != nil {
+	if err := memory.RecordShared(ctx, l.mem, scope, dup); err != nil {
 		return err
 	}
 	if err := l.mem.Links(ctx, node.Key, dup.Key, "promoted-to"); err != nil {
@@ -102,7 +102,7 @@ func (l *Learner) Promote(ctx context.Context) error {
 	if l.promoteMinAge <= 0 || l.explicitProject || l.mem == nil || scope.Project == "" || scope.Agent == "" {
 		return nil
 	}
-	nodes, err := l.mem.Search(ctx, contracts.Query{})
+	nodes, err := l.mem.Search(ctx, memory.Query{})
 	if err != nil {
 		return err
 	}

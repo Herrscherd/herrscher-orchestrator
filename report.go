@@ -6,11 +6,11 @@ import (
 	"strings"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
 // ReportKind is the Node.Kind of a per-pass audit report.
-const ReportKind contracts.NodeKind = "report"
+const ReportKind memory.NodeKind = "report"
 
 const defaultReportPrefix = "reports/"
 
@@ -30,7 +30,7 @@ func (l *Learner) report(ctx context.Context) error {
 	now := l.now().UTC()
 	stamp := now.Format(time.RFC3339)
 	key := l.reportPrefix + now.Format("20060102T150405.000000000Z")
-	return l.mem.Record(ctx, contracts.Node{
+	return l.mem.Record(ctx, memory.Node{
 		Key:   key,
 		Kind:  ReportKind,
 		Title: "consolidate report " + stamp,

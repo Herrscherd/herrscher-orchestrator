@@ -5,12 +5,14 @@ import (
 	"testing"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
+	"github.com/Herrscherd/herrscher-contracts/plugin"
 )
 
-func buildOrch(t *testing.T, settings map[string]string) contracts.Orchestrator {
+func buildOrch(t *testing.T, settings map[string]string) memory.Orchestrator {
 	t.Helper()
-	var build func(context.Context, contracts.PluginConfig, contracts.Memory) (contracts.Orchestrator, error)
-	plugins := contracts.Default.Orchestrators()
+	var build func(context.Context, contracts.PluginConfig, memory.Memory) (memory.Orchestrator, error)
+	plugins := plugin.Default.Orchestrators()
 	for i := range plugins {
 		if plugins[i].Manifest.Kind == "basic" {
 			build = plugins[i].Orchestrator

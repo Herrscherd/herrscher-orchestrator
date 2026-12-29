@@ -9,17 +9,18 @@ import (
 	"testing"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
 type recMem struct {
-	nodes  map[string]contracts.Node
+	nodes  map[string]memory.Node
 	links  [][3]string
 	failOn string
 }
 
-func newRec() *recMem { return &recMem{nodes: make(map[string]contracts.Node)} }
+func newRec() *recMem { return &recMem{nodes: make(map[string]memory.Node)} }
 
-func (m *recMem) Record(_ context.Context, n contracts.Node) error {
+func (m *recMem) Record(_ context.Context, n memory.Node) error {
 	if n.Key == m.failOn {
 		return errors.New("record failed")
 	}
@@ -27,14 +28,14 @@ func (m *recMem) Record(_ context.Context, n contracts.Node) error {
 	return nil
 }
 
-func (m *recMem) Recall(_ context.Context, key string, _ int) (contracts.Subgraph, error) {
+func (m *recMem) Recall(_ context.Context, key string, _ int) (memory.Subgraph, error) {
 	if n, ok := m.nodes[key]; ok {
-		return contracts.Subgraph{Root: n}, nil
+		return memory.Subgraph{Root: n}, nil
 	}
-	return contracts.Subgraph{Root: contracts.Node{Key: key}}, nil
+	return memory.Subgraph{Root: memory.Node{Key: key}}, nil
 }
 
-func (m *recMem) Search(context.Context, contracts.Query) ([]contracts.Node, error) { return nil, nil }
+func (m *recMem) Search(context.Context, memory.Query) ([]memory.Node, error) { return nil, nil }
 
 func (m *recMem) Links(_ context.Context, from, to, rel string) error {
 	m.links = append(m.links, [3]string{from, to, rel})
@@ -73,15 +74,15 @@ func (e *fakeExtractor) Extract(_ context.Context, journal, transcript string) (
 	e.calls++
 	e.gotJournal, e.gotTranscript = journal, transcript
 	return []Candidate{
-		{Node: contracts.Node{Key: "facts/eco", Title: "economy", Body: "DataStore"}, Private: false},
-		{Node: contracts.Node{Key: "skills/ds", Title: "datastore skill", Body: "retry"}, Private: true},
+		{Node: memory.Node{Key: "facts/eco", Title: "economy", Body: "DataStore"}, Private: false},
+		{Node: memory.Node{Key: "skills/ds", Title: "datastore skill", Body: "retry"}, Private: true},
 	}, nil
 }
 
 func TestConsolidatePersistsFactsSharedAndSkillsPrivate(t *testing.T) {
 	mem := newRec()
 	ex := &fakeExtractor{}
-	scope := contracts.MemoryScope{Project: "projects/game", Agent: "agents/scripter"}
+	scope := memory.Scope{Project: "projects/game", Agent: "agents/scripter"}
 	l := NewLearner(mem, "alpha", scope, ex, "", 0)
 
 	if err := l.Consolidate(context.Background()); err != nil {
@@ -107,7 +108,7 @@ func TestConsolidatePersistsFactsSharedAndSkillsPrivate(t *testing.T) {
 func TestConsolidateIsIdempotent(t *testing.T) {
 	mem := newRec()
 	ex := &fakeExtractor{}
-	scope := contracts.MemoryScope{Project: "projects/game", Agent: "agents/scripter"}
+	scope := memory.Scope{Project: "projects/game", Agent: "agents/scripter"}
 	l := NewLearner(mem, "alpha", scope, ex, "", 0)
 	ctx := context.Background()
 
@@ -134,7 +135,7 @@ func TestConsolidateReadsJournalFile(t *testing.T) {
 	}
 	mem := newRec()
 	ex := &fakeExtractor{}
-	l := NewLearner(mem, "alpha", contracts.MemoryScope{Project: "projects/g"}, ex, journal, 0)
+	l := NewLearner(mem, "alpha", memory.Scope{Project: "projects/g"}, ex, journal, 0)
 	if err := l.Consolidate(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -145,7 +146,7 @@ func TestConsolidateReadsJournalFile(t *testing.T) {
 
 func TestNilExtractorMakesConsolidateNoOp(t *testing.T) {
 	mem := newRec()
-	l := NewLearner(mem, "alpha", contracts.MemoryScope{Project: "p"}, nil, "", 0)
+	l := NewLearner(mem, "alpha", memory.Scope{Project: "p"}, nil, "", 0)
 	if err := l.Consolidate(context.Background()); err != nil {
 		t.Fatalf("nil extractor should no-op, got %v", err)
 	}
@@ -156,8 +157,8 @@ func TestNilExtractorMakesConsolidateNoOp(t *testing.T) {
 
 func TestConsolidateResetsTransitionsOnEarlyReturn(t *testing.T) {
 	mem := newRec()
-	l := NewLearner(mem, "alpha", contracts.MemoryScope{Project: "p"}, nil, "", 0)
-	l.transitions = []Transition{{Key: "facts/a", From: contracts.StateArchived, To: contracts.StateActive, Kind: "restore"}}
+	l := NewLearner(mem, "alpha", memory.Scope{Project: "p"}, nil, "", 0)
+	l.transitions = []Transition{{Key: "facts/a", From: memory.StateArchived, To: memory.StateActive, Kind: "restore"}}
 	if err := l.Consolidate(context.Background()); err != nil {
 		t.Fatalf("nil extractor should no-op, got %v", err)
 	}
@@ -170,7 +171,7 @@ func TestConsolidateContinuesPastRecordError(t *testing.T) {
 	mem := newRec()
 	mem.failOn = "facts/eco"
 	ex := &fakeExtractor{}
-	l := NewLearner(mem, "alpha", contracts.MemoryScope{Project: "projects/g", Agent: "agents/s"}, ex, "", 0)
+	l := NewLearner(mem, "alpha", memory.Scope{Project: "projects/g", Agent: "agents/s"}, ex, "", 0)
 
 	err := l.Consolidate(context.Background())
 	if err == nil {
@@ -184,7 +185,7 @@ func TestConsolidateContinuesPastRecordError(t *testing.T) {
 func TestObserveTriggersConsolidateEveryN(t *testing.T) {
 	mem := newRec()
 	ex := &fakeExtractor{}
-	l := NewLearner(mem, "alpha", contracts.MemoryScope{Project: "p"}, ex, "", 2)
+	l := NewLearner(mem, "alpha", memory.Scope{Project: "p"}, ex, "", 2)
 	ctx := context.Background()
 	if err := l.Observe(ctx, contracts.Prompt{Author: "a", Content: "one"}, "r1"); err != nil {
 		t.Error(err)
@@ -203,7 +204,7 @@ func TestObserveTriggersConsolidateEveryN(t *testing.T) {
 func TestNilExtractorConsolidateStampsThePassAndFilesNothing(t *testing.T) {
 	t.Parallel()
 	mem := newRec()
-	l := NewLearner(mem, "alpha", contracts.MemoryScope{Project: "p"}, nil, "", 0)
+	l := NewLearner(mem, "alpha", memory.Scope{Project: "p"}, nil, "", 0)
 	if err := l.Consolidate(context.Background()); err != nil {
 		t.Fatalf("Consolidate: %v", err)
 	}

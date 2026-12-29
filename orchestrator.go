@@ -12,6 +12,7 @@ import (
 	"time"
 
 	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
 const maxTurns = 20
@@ -44,12 +45,12 @@ type Transition struct {
 // Curator is the default Orchestrator. With a nil Memory it still answers,
 // without continuity.
 type Curator struct {
-	mem       contracts.Memory
+	mem       memory.Memory
 	session   string
 	log       *slog.Logger
 	scopeMu   sync.RWMutex
-	scope     contracts.MemoryScope
-	pending   []contracts.Node
+	scope     memory.Scope
+	pending   []memory.Node
 	pendingMu sync.Mutex
 
 	learnedSkills   bool
@@ -67,13 +68,13 @@ type Curator struct {
 
 // New returns the default orchestrator for session over mem, with no memory
 // scope.
-func New(mem contracts.Memory, session string) *Curator {
-	return NewScoped(mem, session, contracts.MemoryScope{})
+func New(mem memory.Memory, session string) *Curator {
+	return NewScoped(mem, session, memory.Scope{})
 }
 
-// NewScoped is New with a MemoryScope. Context then also recalls the scoped
+// NewScoped is New with a memory.Scope. Context then also recalls the scoped
 // memory.
-func NewScoped(mem contracts.Memory, session string, scope contracts.MemoryScope) *Curator {
+func NewScoped(mem memory.Memory, session string, scope memory.Scope) *Curator {
 	return &Curator{
 		mem:          mem,
 		session:      "sessions/" + session,
@@ -103,14 +104,14 @@ func (c *Curator) SetStaleness(staleAfter, archiveAfter time.Duration) {
 	c.archiveAfter = archiveAfter
 }
 
-func (c *Curator) scopeOf() contracts.MemoryScope {
+func (c *Curator) scopeOf() memory.Scope {
 	c.scopeMu.RLock()
 	defer c.scopeMu.RUnlock()
 	return c.scope
 }
 
 // SetScope re-roots memory. Nodes already filed stay where they were.
-func (c *Curator) SetScope(scope contracts.MemoryScope) {
+func (c *Curator) SetScope(scope memory.Scope) {
 	c.scopeMu.Lock()
 	c.scope = scope
 	c.scopeMu.Unlock()
@@ -122,8 +123,8 @@ func (c *Curator) SetExplicitProject(on bool) {
 }
 
 var (
-	_ contracts.Orchestrator   = (*Curator)(nil)
-	_ contracts.CountedContext = (*Curator)(nil)
+	_ memory.Orchestrator   = (*Curator)(nil)
+	_ memory.CountedContext = (*Curator)(nil)
 )
 
 // Context returns a compact background block to prepend to the next prompt, or
@@ -134,14 +135,14 @@ func (c *Curator) Context(ctx context.Context) string {
 }
 
 // ContextWithItems is Context with the memories its block carries, pending results included.
-func (c *Curator) ContextWithItems(ctx context.Context) (string, []contracts.Node) {
+func (c *Curator) ContextWithItems(ctx context.Context) (string, []memory.Node) {
 	if c.mem == nil {
 		return "", nil
 	}
 	var builder strings.Builder
-	var written []contracts.Node
+	var written []memory.Node
 	seen := make(nodeSet)
-	collect := func(node contracts.Node) {
+	collect := func(node memory.Node) {
 		if seen.add(node) && writeNode(&builder, node) {
 			written = append(written, node)
 		}
@@ -151,24 +152,24 @@ func (c *Curator) ContextWithItems(ctx context.Context) (string, []contracts.Nod
 	return c.takeFrame(strings.TrimSpace(builder.String()), written)
 }
 
-func (c *Curator) recallScopedInto(ctx context.Context, collect func(contracts.Node)) {
+func (c *Curator) recallScopedInto(ctx context.Context, collect func(memory.Node)) {
 	scope := c.scopeOf()
 	if scope.Project == "" {
 		return
 	}
-	recalled, err := contracts.RecallScoped(ctx, c.mem, scope, 1)
+	recalled, err := memory.RecallScoped(ctx, c.mem, scope, 1)
 	if err != nil {
 		return
 	}
 	collect(recalled.Root)
 	for _, node := range recalled.Nodes {
-		if node.Kind != contracts.KindSkill {
+		if node.Kind != memory.KindSkill {
 			collect(node)
 		}
 	}
 }
 
-func (c *Curator) recallSessionInto(ctx context.Context, collect func(contracts.Node)) {
+func (c *Curator) recallSessionInto(ctx context.Context, collect func(memory.Node)) {
 	recalled, err := c.mem.Recall(ctx, c.session, 1)
 	if err != nil {
 		return
@@ -185,7 +186,7 @@ func defang(text string) string {
 	return memoryTagMarkup.ReplaceAllString(strings.ReplaceAll(text, "→", "->"), "&lt;${1}memory&gt;")
 }
 
-func writeNode(builder *strings.Builder, node contracts.Node) bool {
+func writeNode(builder *strings.Builder, node memory.Node) bool {
 	wrote := false
 	if title := oneline(node.Title, maxContentChars); title != "" {
 		fmt.Fprintf(builder, "## %s\n", defang(title))
@@ -215,15 +216,15 @@ func (c *Curator) Observe(ctx context.Context, prompt contracts.Prompt, reply st
 		builder.WriteByte('\n')
 		builder.WriteString(capLines(prev, maxTurns-1))
 	}
-	return c.mem.Record(ctx, contracts.Node{
+	return c.mem.Record(ctx, memory.Node{
 		Key:   c.session,
-		Kind:  contracts.KindSession,
+		Kind:  memory.KindSession,
 		Title: "session " + strings.TrimPrefix(c.session, "sessions/"),
 		Body:  builder.String(),
 	})
 }
 
-// Consolidate satisfies contracts.CurationHook. The default has nothing to
+// Consolidate satisfies memory.CurationHook. The default has nothing to
 // consolidate; richer orchestrators override it.
 func (c *Curator) Consolidate(_ context.Context) error { return nil }
 

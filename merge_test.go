@@ -6,17 +6,17 @@ import (
 	"testing"
 	"time"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
 type mergeMem struct {
-	nodes    []contracts.Node
-	records  []contracts.Node
+	nodes    []memory.Node
+	records  []memory.Node
 	links    [][3]string
 	recErrOn string
 }
 
-func (m *mergeMem) Record(_ context.Context, n contracts.Node) error {
+func (m *mergeMem) Record(_ context.Context, n memory.Node) error {
 	if m.recErrOn != "" && n.Key == m.recErrOn {
 		return context.DeadlineExceeded
 	}
@@ -24,11 +24,11 @@ func (m *mergeMem) Record(_ context.Context, n contracts.Node) error {
 	return nil
 }
 
-func (m *mergeMem) Recall(_ context.Context, key string, _ int) (contracts.Subgraph, error) {
-	return contracts.Subgraph{Root: contracts.Node{Key: key}}, nil
+func (m *mergeMem) Recall(_ context.Context, key string, _ int) (memory.Subgraph, error) {
+	return memory.Subgraph{Root: memory.Node{Key: key}}, nil
 }
 
-func (m *mergeMem) Search(context.Context, contracts.Query) ([]contracts.Node, error) {
+func (m *mergeMem) Search(context.Context, memory.Query) ([]memory.Node, error) {
 	return m.nodes, nil
 }
 
@@ -40,7 +40,7 @@ func (m *mergeMem) Unlink(context.Context, string, string) error { return nil }
 func (m *mergeMem) Close() error                                 { return nil }
 
 type fakeMerger struct {
-	calls  [][]contracts.Node
+	calls  [][]memory.Node
 	result []Umbrella
 	err    error
 }
@@ -49,7 +49,7 @@ func (f *fakeMerger) Extract(context.Context, string, string) ([]Candidate, erro
 	return nil, nil
 }
 
-func (f *fakeMerger) Merge(_ context.Context, cands []contracts.Node) ([]Umbrella, error) {
+func (f *fakeMerger) Merge(_ context.Context, cands []memory.Node) ([]Umbrella, error) {
 	f.calls = append(f.calls, cands)
 	return f.result, f.err
 }
@@ -58,20 +58,20 @@ type plainExt struct{}
 
 func (plainExt) Extract(context.Context, string, string) ([]Candidate, error) { return nil, nil }
 
-func stale(key, domain string) contracts.Node {
-	return contracts.Node{Key: key, Body: key, Meta: map[string]string{
-		"domain": domain, contracts.MetaState: contracts.StateStale,
+func stale(key, domain string) memory.Node {
+	return memory.Node{Key: key, Body: key, Meta: map[string]string{
+		"domain": domain, memory.MetaState: memory.StateStale,
 	}}
 }
 
-func learnerWith(mem contracts.Memory, ex Extractor, minNodes, maxNodes int) *Learner {
-	l := NewLearner(mem, "s", contracts.MemoryScope{}, ex, "", 0)
+func learnerWith(mem memory.Memory, ex Extractor, minNodes, maxNodes int) *Learner {
+	l := NewLearner(mem, "s", memory.Scope{}, ex, "", 0)
 	l.SetMerge(minNodes, maxNodes, "stale")
 	return l
 }
 
 func TestMergeNoMergerIsNoop(t *testing.T) {
-	mem := &mergeMem{nodes: []contracts.Node{stale("a", "d"), stale("b", "d")}}
+	mem := &mergeMem{nodes: []memory.Node{stale("a", "d"), stale("b", "d")}}
 	l := learnerWith(mem, plainExt{}, 2, 40)
 	if err := l.Merge(context.Background()); err != nil {
 		t.Fatalf("Merge: %v", err)
@@ -82,7 +82,7 @@ func TestMergeNoMergerIsNoop(t *testing.T) {
 }
 
 func TestMergeDisabledWhenMinZero(t *testing.T) {
-	mem := &mergeMem{nodes: []contracts.Node{stale("a", "d"), stale("b", "d")}}
+	mem := &mergeMem{nodes: []memory.Node{stale("a", "d"), stale("b", "d")}}
 	f := &fakeMerger{}
 	l := learnerWith(mem, f, 0, 40)
 	if err := l.Merge(context.Background()); err != nil {
@@ -94,7 +94,7 @@ func TestMergeDisabledWhenMinZero(t *testing.T) {
 }
 
 func TestMergeBelowThresholdNoCall(t *testing.T) {
-	mem := &mergeMem{nodes: []contracts.Node{stale("a", "d")}}
+	mem := &mergeMem{nodes: []memory.Node{stale("a", "d")}}
 	f := &fakeMerger{}
 	l := learnerWith(mem, f, 2, 40)
 	if err := l.Merge(context.Background()); err != nil {
@@ -107,10 +107,10 @@ func TestMergeBelowThresholdNoCall(t *testing.T) {
 
 func TestMergeHappyPathWritesAndArchives(t *testing.T) {
 	a, b := stale("facts/a", "d"), stale("facts/b", "d")
-	a.Meta[contracts.MetaLastSeen] = "2026-01-01T00:00:00Z"
-	mem := &mergeMem{nodes: []contracts.Node{a, b}}
+	a.Meta[memory.MetaLastSeen] = "2026-01-01T00:00:00Z"
+	mem := &mergeMem{nodes: []memory.Node{a, b}}
 	f := &fakeMerger{result: []Umbrella{{
-		Node:   contracts.Node{Key: "facts/umbrella", Body: "fused"},
+		Node:   memory.Node{Key: "facts/umbrella", Body: "fused"},
 		Merged: []string{"facts/a", "facts/b"},
 	}}}
 	l := learnerWith(mem, f, 2, 40)
@@ -134,8 +134,8 @@ func assertUmbrellaRecorded(t *testing.T, mem *mergeMem) {
 	t.Fatal("umbrella node was not recorded")
 }
 
-func lastRecord(mem *mergeMem, key string) *contracts.Node {
-	var got *contracts.Node
+func lastRecord(mem *mergeMem, key string) *memory.Node {
+	var got *memory.Node
 	for i := range mem.records {
 		if mem.records[i].Key == key {
 			got = &mem.records[i]
@@ -153,16 +153,16 @@ func assertArchivedOriginal(t *testing.T, mem *mergeMem, key string) {
 	if got.Meta[MetaMergedInto] != "facts/umbrella" {
 		t.Errorf("%s: mergedInto=%q, want facts/umbrella", key, got.Meta[MetaMergedInto])
 	}
-	if got.Meta[contracts.MetaState] != contracts.StateArchived {
-		t.Errorf("%s: state=%q, want archived", key, got.Meta[contracts.MetaState])
+	if got.Meta[memory.MetaState] != memory.StateArchived {
+		t.Errorf("%s: state=%q, want archived", key, got.Meta[memory.MetaState])
 	}
 }
 
 func assertLastSeenKept(t *testing.T, mem *mergeMem, key, want string) {
 	t.Helper()
 	for i := range mem.records {
-		if mem.records[i].Key == key && mem.records[i].Meta[contracts.MetaLastSeen] != want {
-			t.Errorf("%s lastSeen changed to %q", key, mem.records[i].Meta[contracts.MetaLastSeen])
+		if mem.records[i].Key == key && mem.records[i].Meta[memory.MetaLastSeen] != want {
+			t.Errorf("%s lastSeen changed to %q", key, mem.records[i].Meta[memory.MetaLastSeen])
 		}
 	}
 }
@@ -183,14 +183,14 @@ func assertMergedIntoLinks(t *testing.T, mem *mergeMem, keys ...string) {
 }
 
 func TestMergeRejectsInvalidUmbrellaKeepsValid(t *testing.T) {
-	mem := &mergeMem{nodes: []contracts.Node{stale("facts/a", "d"), stale("facts/b", "d")}}
+	mem := &mergeMem{nodes: []memory.Node{stale("facts/a", "d"), stale("facts/b", "d")}}
 	f := &fakeMerger{result: []Umbrella{
-		{Node: contracts.Node{Key: "facts/bad", Body: "x"}, Merged: []string{"facts/a"}},
-		{Node: contracts.Node{Key: "", Body: "x"}, Merged: []string{"facts/a", "facts/b"}},
-		{Node: contracts.Node{Key: "facts/e", Body: ""}, Merged: []string{"facts/a", "facts/b"}},
-		{Node: contracts.Node{Key: "facts/a", Body: "x"}, Merged: []string{"facts/a", "facts/b"}},
-		{Node: contracts.Node{Key: "facts/f", Body: "x"}, Merged: []string{"facts/a", "facts/z"}},
-		{Node: contracts.Node{Key: "facts/good", Body: "ok"}, Merged: []string{"facts/a", "facts/b"}},
+		{Node: memory.Node{Key: "facts/bad", Body: "x"}, Merged: []string{"facts/a"}},
+		{Node: memory.Node{Key: "", Body: "x"}, Merged: []string{"facts/a", "facts/b"}},
+		{Node: memory.Node{Key: "facts/e", Body: ""}, Merged: []string{"facts/a", "facts/b"}},
+		{Node: memory.Node{Key: "facts/a", Body: "x"}, Merged: []string{"facts/a", "facts/b"}},
+		{Node: memory.Node{Key: "facts/f", Body: "x"}, Merged: []string{"facts/a", "facts/z"}},
+		{Node: memory.Node{Key: "facts/good", Body: "ok"}, Merged: []string{"facts/a", "facts/b"}},
 	}}
 	l := learnerWith(mem, f, 2, 40)
 	if err := l.Merge(context.Background()); err != nil {
@@ -211,7 +211,7 @@ func TestMergeRejectsInvalidUmbrellaKeepsValid(t *testing.T) {
 }
 
 func TestMergeGroupsByDomainNotMixed(t *testing.T) {
-	mem := &mergeMem{nodes: []contracts.Node{stale("a", "d1"), stale("b", "d2")}}
+	mem := &mergeMem{nodes: []memory.Node{stale("a", "d1"), stale("b", "d2")}}
 	f := &fakeMerger{}
 	l := learnerWith(mem, f, 2, 40)
 	if err := l.Merge(context.Background()); err != nil {
@@ -223,7 +223,7 @@ func TestMergeGroupsByDomainNotMixed(t *testing.T) {
 }
 
 func TestMergeRespectsCap(t *testing.T) {
-	var nodes []contracts.Node
+	var nodes []memory.Node
 	for _, k := range []string{"a", "b", "c", "d", "e"} {
 		nodes = append(nodes, stale(k, "d"))
 	}
@@ -245,8 +245,8 @@ func TestMergeRespectsCap(t *testing.T) {
 
 func TestMergeTargetFiltersToStale(t *testing.T) {
 	active := stale("act", "d")
-	active.Meta[contracts.MetaState] = contracts.StateActive
-	mem := &mergeMem{nodes: []contracts.Node{stale("s1", "d"), stale("s2", "d"), active}}
+	active.Meta[memory.MetaState] = memory.StateActive
+	mem := &mergeMem{nodes: []memory.Node{stale("s1", "d"), stale("s2", "d"), active}}
 	f := &fakeMerger{}
 	l := learnerWith(mem, f, 2, 40)
 	if err := l.Merge(context.Background()); err != nil {
@@ -264,31 +264,31 @@ func TestMergeTargetFiltersToStale(t *testing.T) {
 
 func TestSweepSkipsMergedOriginals(t *testing.T) {
 	fresh := "2026-07-30T00:00:00Z"
-	n := contracts.Node{Key: "facts/a", Body: "x", Meta: map[string]string{
-		MetaMergedInto:         "facts/u",
-		contracts.MetaState:    contracts.StateArchived,
-		contracts.MetaLastSeen: fresh,
+	n := memory.Node{Key: "facts/a", Body: "x", Meta: map[string]string{
+		MetaMergedInto:      "facts/u",
+		memory.MetaState:    memory.StateArchived,
+		memory.MetaLastSeen: fresh,
 	}}
-	mem := &mergeMem{nodes: []contracts.Node{n}}
-	c := NewScoped(mem, "s", contracts.MemoryScope{})
+	mem := &mergeMem{nodes: []memory.Node{n}}
+	c := NewScoped(mem, "s", memory.Scope{})
 	c.SetStaleness(30*24*time.Hour, 90*24*time.Hour)
 	if err := c.Sweep(context.Background()); err != nil {
 		t.Fatalf("Sweep: %v", err)
 	}
 	for _, r := range mem.records {
 		if r.Key == "facts/a" {
-			t.Fatalf("merged original was rewritten by Sweep (state now %q)", r.Meta[contracts.MetaState])
+			t.Fatalf("merged original was rewritten by Sweep (state now %q)", r.Meta[memory.MetaState])
 		}
 	}
 }
 
 func TestMergeBestEffortOnOriginalRecordError(t *testing.T) {
 	mem := &mergeMem{
-		nodes:    []contracts.Node{stale("facts/a", "d"), stale("facts/b", "d")},
+		nodes:    []memory.Node{stale("facts/a", "d"), stale("facts/b", "d")},
 		recErrOn: "facts/a",
 	}
 	f := &fakeMerger{result: []Umbrella{{
-		Node:   contracts.Node{Key: "facts/u", Body: "fused"},
+		Node:   memory.Node{Key: "facts/u", Body: "fused"},
 		Merged: []string{"facts/a", "facts/b"},
 	}}}
 	l := learnerWith(mem, f, 2, 40)
@@ -300,7 +300,7 @@ func TestMergeBestEffortOnOriginalRecordError(t *testing.T) {
 		if r.Key == "facts/u" {
 			sawUmbrella = true
 		}
-		if r.Key == "facts/b" && r.Meta[contracts.MetaState] == contracts.StateArchived {
+		if r.Key == "facts/b" && r.Meta[memory.MetaState] == memory.StateArchived {
 			sawB = true
 		}
 	}
@@ -313,7 +313,7 @@ func TestMergeBestEffortOnOriginalRecordError(t *testing.T) {
 }
 
 func TestSetMergeDefaults(t *testing.T) {
-	l := NewLearner(&mergeMem{}, "s", contracts.MemoryScope{}, &fakeMerger{}, "", 0)
+	l := NewLearner(&mergeMem{}, "s", memory.Scope{}, &fakeMerger{}, "", 0)
 	l.SetMerge(3, 0, "bogus")
 	if l.mergeMax != defaultMergeMax {
 		t.Errorf("mergeMax=%d, want %d", l.mergeMax, defaultMergeMax)
@@ -329,10 +329,10 @@ func TestSetMergeDefaults(t *testing.T) {
 
 func TestMergeRejectsUmbrellaCollidingWithExistingNode(t *testing.T) {
 	other := stale("other", "d2")
-	other.Meta[contracts.MetaState] = contracts.StateActive
-	mem := &mergeMem{nodes: []contracts.Node{stale("facts/a", "d"), stale("facts/b", "d"), other}}
+	other.Meta[memory.MetaState] = memory.StateActive
+	mem := &mergeMem{nodes: []memory.Node{stale("facts/a", "d"), stale("facts/b", "d"), other}}
 	f := &fakeMerger{result: []Umbrella{{
-		Node:   contracts.Node{Key: "other", Body: "fused"},
+		Node:   memory.Node{Key: "other", Body: "fused"},
 		Merged: []string{"facts/a", "facts/b"},
 	}}}
 	l := learnerWith(mem, f, 2, 40)
@@ -347,13 +347,13 @@ func TestMergeRejectsUmbrellaCollidingWithExistingNode(t *testing.T) {
 }
 
 func TestMergeRejectsDuplicateUmbrellaKeyInSamePass(t *testing.T) {
-	mem := &mergeMem{nodes: []contracts.Node{
+	mem := &mergeMem{nodes: []memory.Node{
 		stale("facts/a", "d"), stale("facts/b", "d"),
 		stale("facts/c", "d"), stale("facts/d", "d"),
 	}}
 	f := &fakeMerger{result: []Umbrella{
-		{Node: contracts.Node{Key: "facts/dup", Body: "first"}, Merged: []string{"facts/a", "facts/b"}},
-		{Node: contracts.Node{Key: "facts/dup", Body: "second"}, Merged: []string{"facts/c", "facts/d"}},
+		{Node: memory.Node{Key: "facts/dup", Body: "first"}, Merged: []string{"facts/a", "facts/b"}},
+		{Node: memory.Node{Key: "facts/dup", Body: "second"}, Merged: []string{"facts/c", "facts/d"}},
 	}}
 	l := learnerWith(mem, f, 2, 40)
 	if err := l.Merge(context.Background()); err != nil {
@@ -383,9 +383,9 @@ func TestMergeRejectsDuplicateUmbrellaKeyInSamePass(t *testing.T) {
 
 func TestMergePopulatesTransitions(t *testing.T) {
 	a, b := stale("facts/a", "d"), stale("facts/b", "d")
-	mem := &mergeMem{nodes: []contracts.Node{a, b}}
+	mem := &mergeMem{nodes: []memory.Node{a, b}}
 	f := &fakeMerger{result: []Umbrella{{
-		Node:   contracts.Node{Key: "facts/umbrella", Body: "fused"},
+		Node:   memory.Node{Key: "facts/umbrella", Body: "fused"},
 		Merged: []string{"facts/a", "facts/b"},
 	}}}
 	l := learnerWith(mem, f, 2, 40)
@@ -402,11 +402,11 @@ func TestMergePopulatesTransitions(t *testing.T) {
 		}
 		switch tr.Key {
 		case "facts/umbrella":
-			sawUmbrella = tr.From == "" && tr.To == contracts.StateActive
+			sawUmbrella = tr.From == "" && tr.To == memory.StateActive
 		case "facts/a":
-			sawA = tr.From == contracts.StateStale && tr.To == contracts.StateArchived
+			sawA = tr.From == memory.StateStale && tr.To == memory.StateArchived
 		case "facts/b":
-			sawB = tr.From == contracts.StateStale && tr.To == contracts.StateArchived
+			sawB = tr.From == memory.StateStale && tr.To == memory.StateArchived
 		}
 	}
 	if !sawUmbrella || !sawA || !sawB {
@@ -416,11 +416,11 @@ func TestMergePopulatesTransitions(t *testing.T) {
 
 func TestMergeTransitionSkippedOnOriginalRecordError(t *testing.T) {
 	mem := &mergeMem{
-		nodes:    []contracts.Node{stale("facts/a", "d"), stale("facts/b", "d")},
+		nodes:    []memory.Node{stale("facts/a", "d"), stale("facts/b", "d")},
 		recErrOn: "facts/a",
 	}
 	f := &fakeMerger{result: []Umbrella{{
-		Node:   contracts.Node{Key: "facts/u", Body: "fused"},
+		Node:   memory.Node{Key: "facts/u", Body: "fused"},
 		Merged: []string{"facts/a", "facts/b"},
 	}}}
 	l := learnerWith(mem, f, 2, 40)
@@ -438,7 +438,7 @@ func TestMergeTransitionSkippedOnOriginalRecordError(t *testing.T) {
 }
 
 func TestConsolidateRunsMerge(t *testing.T) {
-	mem := &mergeMem{nodes: []contracts.Node{stale("facts/a", "d"), stale("facts/b", "d")}}
+	mem := &mergeMem{nodes: []memory.Node{stale("facts/a", "d"), stale("facts/b", "d")}}
 	f := &fakeMerger{}
 	l := learnerWith(mem, f, 2, 40)
 	if err := l.Consolidate(context.Background()); err != nil {

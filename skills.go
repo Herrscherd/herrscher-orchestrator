@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
 const maxSkillNameRunes = 60
@@ -40,17 +40,17 @@ func (c *Curator) recordSkill(ctx context.Context, rawName, body string) {
 		return
 	}
 	stamp := c.now().UTC().Format(time.RFC3339)
-	node := contracts.Node{
+	node := memory.Node{
 		Key:   scope.Agent + "/skills/" + name,
-		Kind:  contracts.KindSkill,
+		Kind:  memory.KindSkill,
 		Title: name,
 		Body:  body,
-		Meta:  map[string]string{contracts.MetaLastSeen: stamp, metaCapturedAt: stamp},
+		Meta:  map[string]string{memory.MetaLastSeen: stamp, metaCapturedAt: stamp},
 	}
 	if sg, err := c.mem.Recall(ctx, node.Key, 0); err == nil && sg.Root.Meta[metaCapturedAt] != "" {
 		node.Meta[metaCapturedAt] = sg.Root.Meta[metaCapturedAt]
 	}
-	c.logFailure("memory: record private skill failed", contracts.RecordPrivate(ctx, c.mem, scope, node))
+	c.logFailure("memory: record private skill failed", memory.RecordPrivate(ctx, c.mem, scope, node))
 }
 
 func skillName(raw string) string {
@@ -64,7 +64,7 @@ func skillName(raw string) string {
 	if !nameable {
 		return ""
 	}
-	name := contracts.NormalizeScope(raw)
+	name := memory.NormalizeScope(raw)
 	if r := []rune(name); len(r) > maxSkillNameRunes {
 		name = strings.TrimRight(string(r[:maxSkillNameRunes]), "-")
 	}
@@ -78,14 +78,14 @@ func asLearnedSkill(candidate Candidate, hasPrivateScope bool) Candidate {
 	if !strings.HasPrefix(strings.TrimPrefix(candidate.Node.Key, "/"), "skills/") {
 		return candidate
 	}
-	candidate.Node.Kind = contracts.KindSkill
+	candidate.Node.Kind = memory.KindSkill
 	return candidate
 }
 
 // LearnedSkills returns the active skills this session should have on disk: its
 // private skills and the project's shared ones. It is an optional capability,
 // found by type assertion. On a name collision the private copy wins.
-func (c *Curator) LearnedSkills(ctx context.Context) ([]contracts.Node, error) {
+func (c *Curator) LearnedSkills(ctx context.Context) ([]memory.Node, error) {
 	if c.mem == nil || !c.learnedSkills {
 		return nil, nil
 	}
@@ -104,16 +104,16 @@ func (c *Curator) LearnedSkills(ctx context.Context) ([]contracts.Node, error) {
 	return out, nil
 }
 
-func (c *Curator) recallSkills(ctx context.Context, scope contracts.MemoryScope) ([]contracts.Node, error) {
+func (c *Curator) recallSkills(ctx context.Context, scope memory.Scope) ([]memory.Node, error) {
 	if scope.Project != "" {
-		sg, err := contracts.RecallScoped(ctx, c.mem, scope, 1)
+		sg, err := memory.RecallScoped(ctx, c.mem, scope, 1)
 		return sg.Nodes, err
 	}
 	sg, err := c.mem.Recall(ctx, scope.Agent, 1)
 	return sg.Nodes, err
 }
 
-func partitionSkills(nodes []contracts.Node, agent string) skillPartition {
+func partitionSkills(nodes []memory.Node, agent string) skillPartition {
 	var part skillPartition
 	for _, node := range nodes {
 		if !isActiveSkill(node) {
@@ -128,18 +128,18 @@ func partitionSkills(nodes []contracts.Node, agent string) skillPartition {
 	return part
 }
 
-func isActiveSkill(node contracts.Node) bool {
-	if node.Kind != contracts.KindSkill {
+func isActiveSkill(node memory.Node) bool {
+	if node.Kind != memory.KindSkill {
 		return false
 	}
-	state := node.Meta[contracts.MetaState]
-	return state == "" || state == contracts.StateActive
+	state := node.Meta[memory.MetaState]
+	return state == "" || state == memory.StateActive
 }
 
-func dedupeSkills(part skillPartition) []contracts.Node {
+func dedupeSkills(part skillPartition) []memory.Node {
 	sort.Slice(part.private, func(i, j int) bool { return part.private[i].Key < part.private[j].Key })
 	sort.Slice(part.shared, func(i, j int) bool { return part.shared[i].Key < part.shared[j].Key })
-	out := make([]contracts.Node, 0, len(part.private)+len(part.shared))
+	out := make([]memory.Node, 0, len(part.private)+len(part.shared))
 	seen := make(map[string]bool, len(part.private)+len(part.shared))
 	for _, node := range append(part.private, part.shared...) {
 		name := skillTail(node.Key)
@@ -152,7 +152,7 @@ func dedupeSkills(part skillPartition) []contracts.Node {
 	return out
 }
 
-func projectedSkills(skills []contracts.Node) map[string]string {
+func projectedSkills(skills []memory.Node) map[string]string {
 	projected := make(map[string]string, len(skills))
 	for _, node := range skills {
 		projected[skillTail(node.Key)] = node.Key
@@ -161,8 +161,8 @@ func projectedSkills(skills []contracts.Node) map[string]string {
 }
 
 type skillPartition struct {
-	private []contracts.Node
-	shared  []contracts.Node
+	private []memory.Node
+	shared  []memory.Node
 }
 
 // SkillUsed notes that the named skills were used. It does nothing unless
@@ -184,14 +184,14 @@ func (c *Curator) SkillUsed(ctx context.Context, names []string) {
 			continue
 		}
 		recalled, err := c.mem.Recall(ctx, key, 0)
-		if err != nil || recalled.Root.Kind != contracts.KindSkill {
+		if err != nil || recalled.Root.Kind != memory.KindSkill {
 			continue
 		}
 		root := recalled.Root
 		if root.Meta == nil {
 			root.Meta = make(map[string]string)
 		}
-		root.Meta[contracts.MetaLastSeen] = stamp
+		root.Meta[memory.MetaLastSeen] = stamp
 		c.logFailure("memory: stamp skill failed", c.mem.Record(ctx, root))
 	}
 }
@@ -199,12 +199,12 @@ func (c *Curator) SkillUsed(ctx context.Context, names []string) {
 // ApproveSkill sets or clears the approval mark on the skill at key. It works
 // outside a session, like Restore. Revoking does not undo an earlier promotion;
 // it stops the next one.
-func ApproveSkill(ctx context.Context, memory contracts.Memory, key string, approve bool) error {
-	recalled, err := memory.Recall(ctx, key, 0)
+func ApproveSkill(ctx context.Context, store memory.Memory, key string, approve bool) error {
+	recalled, err := store.Recall(ctx, key, 0)
 	if err != nil {
 		return fmt.Errorf("approve %s: %w", key, err)
 	}
-	if recalled.Root.Kind != contracts.KindSkill {
+	if recalled.Root.Kind != memory.KindSkill {
 		return fmt.Errorf("approve %s: %w (kind %q)", key, ErrNotSkill, recalled.Root.Kind)
 	}
 	root := recalled.Root
@@ -212,11 +212,11 @@ func ApproveSkill(ctx context.Context, memory contracts.Memory, key string, appr
 		root.Meta = make(map[string]string)
 	}
 	if approve {
-		root.Meta[contracts.MetaApproved] = "true"
+		root.Meta[memory.MetaApproved] = "true"
 	} else {
-		delete(root.Meta, contracts.MetaApproved)
+		delete(root.Meta, memory.MetaApproved)
 	}
-	return memory.Record(ctx, root)
+	return store.Record(ctx, root)
 }
 
 func skillTail(key string) string { return key[strings.LastIndex(key, "/")+1:] }

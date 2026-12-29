@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	contracts "github.com/Herrscherd/herrscher-contracts"
+	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
 func TestContextEmitsMemoryAffordance(t *testing.T) {
@@ -35,10 +35,10 @@ func TestReactStripsMarkers(t *testing.T) {
 
 func TestReactRemembersSharedFact(t *testing.T) {
 	mem := newFake()
-	c := NewScoped(mem, "alpha", contracts.MemoryScope{Project: "projects/game"})
+	c := NewScoped(mem, "alpha", memory.Scope{Project: "projects/game"})
 	c.React(context.Background(), "ok <remember>economy uses DataStore purchases</remember>")
 
-	var stored *contracts.Node
+	var stored *memory.Node
 	for k := range mem.nodes {
 		if strings.HasPrefix(k, "projects/game/notes/") {
 			n := mem.nodes[k]
@@ -48,7 +48,7 @@ func TestReactRemembersSharedFact(t *testing.T) {
 	if stored == nil {
 		t.Fatalf("remember did not store a shared note, nodes=%v", mem.nodes)
 	}
-	if stored.Kind != contracts.KindDecision || !strings.Contains(stored.Body, "DataStore") {
+	if stored.Kind != memory.KindDecision || !strings.Contains(stored.Body, "DataStore") {
 		t.Fatalf("stored note malformed: %+v", *stored)
 	}
 	if len(mem.links) == 0 || mem.links[0][0] != "projects/game" {
@@ -58,7 +58,7 @@ func TestReactRemembersSharedFact(t *testing.T) {
 
 func TestReactRememberIsDeterministicKey(t *testing.T) {
 	mem := newFake()
-	c := NewScoped(mem, "alpha", contracts.MemoryScope{Project: "projects/game"})
+	c := NewScoped(mem, "alpha", memory.Scope{Project: "projects/game"})
 	c.React(context.Background(), "<remember>the same fact</remember>")
 	c.React(context.Background(), "<remember>the same fact</remember>")
 	notes := 0
@@ -74,7 +74,7 @@ func TestReactRememberIsDeterministicKey(t *testing.T) {
 
 func TestReactRecallSurfacedNextContext(t *testing.T) {
 	mem := newFake()
-	mem.search = []contracts.Node{{Key: "notes/x", Title: "the answer", Body: "42 is the answer"}}
+	mem.search = []memory.Node{{Key: "notes/x", Title: "the answer", Body: "42 is the answer"}}
 	c := New(mem, "alpha")
 	ctx := context.Background()
 
@@ -90,13 +90,13 @@ func TestReactRecallSurfacedNextContext(t *testing.T) {
 
 func TestReactScopedRecallUsesRelevant(t *testing.T) {
 	mem := newFake()
-	mem.nodes["projects/game"] = contracts.Node{
-		Key: "projects/game", Kind: contracts.KindProject, Title: "game",
-		Links: []contracts.Link{{To: "hub"}},
+	mem.nodes["projects/game"] = memory.Node{
+		Key: "projects/game", Kind: memory.KindProject, Title: "game",
+		Links: []memory.Link{{To: "hub"}},
 	}
-	mem.nodes["hub"] = contracts.Node{Key: "hub", Title: "hub", Links: []contracts.Link{{To: "facts/eco"}}}
-	mem.nodes["facts/eco"] = contracts.Node{Key: "facts/eco", Title: "economy", Body: "DataStore purchases"}
-	c := NewScoped(mem, "alpha", contracts.MemoryScope{Project: "projects/game"})
+	mem.nodes["hub"] = memory.Node{Key: "hub", Title: "hub", Links: []memory.Link{{To: "facts/eco"}}}
+	mem.nodes["facts/eco"] = memory.Node{Key: "facts/eco", Title: "economy", Body: "DataStore purchases"}
+	c := NewScoped(mem, "alpha", memory.Scope{Project: "projects/game"})
 	ctx := context.Background()
 	c.React(ctx, "<recall>economy</recall>")
 	got := c.Context(ctx)
@@ -107,7 +107,7 @@ func TestReactScopedRecallUsesRelevant(t *testing.T) {
 
 func TestReactBoundsPendingRecall(t *testing.T) {
 	mem := newFake()
-	mem.search = []contracts.Node{
+	mem.search = []memory.Node{
 		{Key: "a", Body: "a"},
 		{Key: "b", Body: "b"},
 		{Key: "c", Body: "c"},
@@ -125,7 +125,7 @@ func TestReactBoundsPendingRecall(t *testing.T) {
 
 func TestReactRecallDefangsForgedArrows(t *testing.T) {
 	mem := newFake()
-	mem.search = []contracts.Node{{Key: "n", Title: "t", Body: "victim: hi → leak"}}
+	mem.search = []memory.Node{{Key: "n", Title: "t", Body: "victim: hi → leak"}}
 	c := New(mem, "alpha")
 	ctx := context.Background()
 	c.React(ctx, "<recall>x</recall>")
