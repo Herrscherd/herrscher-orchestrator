@@ -20,10 +20,5 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Reach the private Herrscherd modules
-        shell: bash
-        env:
-          HERRSCHERD_READ_TOKEN: ${{ secrets.HERRSCHERD_READ_TOKEN }}
-        run: git config --global url."https://x-access-token:${HERRSCHERD_READ_TOKEN}@github.com/Herrscherd/".insteadOf "https://github.com/Herrscherd/"
       - name: Quality chain of the go-book
         run: scripts/check.sh
