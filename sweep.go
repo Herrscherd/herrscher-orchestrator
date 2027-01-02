@@ -9,7 +9,7 @@ import (
 
 // Sweep re-derives each node's lifecycle state from its last-seen time and
 // persists the changes. It is best-effort: an error on one node does not stop
-// the others.
+// the others. A skill somebody rejected keeps its state.
 func (c *Curator) Sweep(ctx context.Context) error {
 	if c.mem == nil {
 		return nil
@@ -29,7 +29,7 @@ func (c *Curator) Sweep(ctx context.Context) error {
 }
 
 func (c *Curator) sweepNode(ctx context.Context, node memory.Node, now time.Time) error {
-	if node.Meta[MetaMergedInto] != "" || node.Kind == ReportKind {
+	if node.Meta[MetaMergedInto] != "" || node.Meta[memory.MetaRejected] != "" || node.Kind == ReportKind {
 		return nil
 	}
 	stamp := lastSeenStamp(node)

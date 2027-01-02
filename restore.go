@@ -42,9 +42,9 @@ func withClock(clock func() time.Time) RestoreOption {
 }
 
 // Restore reactivates the node at key: it sets the state to active and refreshes
-// its last-seen time, so the next Sweep does not age it out again. It returns
-// the state the node had before. It refuses a merged original unless Force(true)
-// is passed.
+// its last-seen time, so the next Sweep does not age it out again. A rejected
+// skill is no longer rejected. It returns the state the node had before. It
+// refuses a merged original unless Force(true) is passed.
 func Restore(ctx context.Context, mem memory.Memory, key string, opts ...RestoreOption) (string, error) {
 	cfg := restoreConfig{clock: time.Now}
 	for _, o := range opts {
@@ -66,6 +66,7 @@ func Restore(ctx context.Context, mem memory.Memory, key string, opts ...Restore
 		root.Meta = make(map[string]string)
 	}
 	root.Meta[memory.MetaState] = memory.StateActive
+	delete(root.Meta, memory.MetaRejected)
 	root.Meta[memory.MetaLastSeen] = cfg.clock().UTC().Format(time.RFC3339)
 	umbrella := ""
 	if cfg.force {

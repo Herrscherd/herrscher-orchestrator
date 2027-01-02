@@ -30,6 +30,16 @@
     "other": "clear the approval instead; a promotion already made is not undone"
   },
   {
+    "id": "cli.help.cmd.skill.reject",
+    "description": "Help of the command skill reject",
+    "other": "refuse a learned skill: no session gets it until it is restored, approved or written again"
+  },
+  {
+    "id": "cli.help.param.skill.reject.key",
+    "description": "Help of the --key param of the command skill reject",
+    "other": "skill node key (see `skill list`)"
+  },
+  {
     "id": "basic.setup.about",
     "description": "Description of the basic orchestrator module",
     "other": "simple task delegation"

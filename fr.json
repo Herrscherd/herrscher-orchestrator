@@ -30,6 +30,16 @@
     "other": "effacer l'approbation à la place ; une promotion déjà faite n'est pas annulée"
   },
   {
+    "id": "cli.help.cmd.skill.reject",
+    "description": "Help of the command skill reject",
+    "other": "refuser une compétence apprise : aucune session ne la reçoit tant qu'elle n'est pas restaurée, approuvée ou réécrite"
+  },
+  {
+    "id": "cli.help.param.skill.reject.key",
+    "description": "Help of the --key param of the command skill reject",
+    "other": "clé du nœud de compétence (voir `skill list`)"
+  },
+  {
     "id": "basic.setup.about",
     "description": "Description of the basic orchestrator module",
     "other": "délégation de tâches simple"

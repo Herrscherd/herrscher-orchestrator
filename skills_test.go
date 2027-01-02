@@ -535,6 +535,91 @@ func TestApproveSkillRefusesWhatIsNotASkill(t *testing.T) {
 	}
 }
 
+func TestRejectedSkillLeavesTheSessionsAndSurvivesTheSweep(t *testing.T) {
+	const key = "agents/a/skills/x"
+	now := time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC)
+	store := newSkillMem()
+	store.nodes[key] = memory.Node{Key: key, Kind: memory.KindSkill, Body: "un corps", Meta: map[string]string{
+		memory.MetaApproved: "true",
+		memory.MetaLastSeen: now.Format(time.RFC3339),
+	}}
+	ctx := context.Background()
+	if err := RejectSkill(ctx, store, key); err != nil {
+		t.Fatalf("reject: %v", err)
+	}
+	if store.nodes[key].Meta[memory.MetaApproved] != "" {
+		t.Error("a rejected skill stays approved")
+	}
+	curator := NewScoped(store, "s", memory.Scope{})
+	curator.now = func() time.Time { return now }
+	if err := curator.Sweep(ctx); err != nil {
+		t.Fatalf("sweep: %v", err)
+	}
+	if isActiveSkill(store.nodes[key]) {
+		t.Errorf("the sweep brought a rejected skill back: %v", store.nodes[key].Meta)
+	}
+	if store.nodes[key].Body != "un corps" {
+		t.Error("the refusal rewrote the skill")
+	}
+}
+
+func TestRejectedSkillComesBackWhenSomebodyWantsIt(t *testing.T) {
+	const key = "agents/a/skills/x"
+	comebacks := map[string]func(context.Context, memory.Memory) error{
+		"restored": func(ctx context.Context, store memory.Memory) error {
+			_, err := Restore(ctx, store, key)
+			return err
+		},
+		"approved": func(ctx context.Context, store memory.Memory) error {
+			return ApproveSkill(ctx, store, key, true)
+		},
+		"written again": func(ctx context.Context, store memory.Memory) error {
+			NewScoped(store, "s", memory.Scope{Agent: "agents/a", Project: "projects/p"}).recordSkill(ctx, "x", "un autre corps")
+			return nil
+		},
+	}
+	for name, comeBack := range comebacks {
+		t.Run(name, func(t *testing.T) {
+			store := newSkillMem()
+			store.nodes[key] = memory.Node{Key: key, Kind: memory.KindSkill, Body: "un corps"}
+			ctx := context.Background()
+			if err := RejectSkill(ctx, store, key); err != nil {
+				t.Fatalf("reject: %v", err)
+			}
+			if err := comeBack(ctx, store); err != nil {
+				t.Fatalf("come back: %v", err)
+			}
+			if !isActiveSkill(store.nodes[key]) || store.nodes[key].Meta[memory.MetaRejected] != "" {
+				t.Errorf("the skill is still rejected: %v", store.nodes[key].Meta)
+			}
+		})
+	}
+}
+
+func TestApprovingLeavesAMergedOriginalArchived(t *testing.T) {
+	const key = "agents/a/skills/x"
+	store := newSkillMem()
+	store.nodes[key] = memory.Node{Key: key, Kind: memory.KindSkill, Meta: map[string]string{
+		MetaMergedInto:   "agents/a/skills/all",
+		memory.MetaState: memory.StateArchived,
+	}}
+	ctx := context.Background()
+	if err := errors.Join(RejectSkill(ctx, store, key), ApproveSkill(ctx, store, key, true)); err != nil {
+		t.Fatal(err)
+	}
+	if isActiveSkill(store.nodes[key]) {
+		t.Errorf("an approval brought back a merged original: %v", store.nodes[key].Meta)
+	}
+}
+
+func TestRejectSkillRefusesWhatIsNotASkill(t *testing.T) {
+	store := newSkillMem()
+	store.nodes["projects/p/notes/a-fact"] = memory.Node{Key: "projects/p/notes/a-fact", Kind: memory.KindDecision}
+	if err := RejectSkill(context.Background(), store, "projects/p/notes/a-fact"); !errors.Is(err, ErrNotSkill) {
+		t.Errorf("RejectSkill error = %v, want it to wrap ErrNotSkill", err)
+	}
+}
+
 func TestLearnedSkillsSettingIsDeclaredAndOffByDefault(t *testing.T) {
 	var found *contracts.Setting
 	for _, p := range plugin.Default.Orchestrators() {
