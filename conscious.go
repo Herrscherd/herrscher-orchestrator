@@ -59,7 +59,7 @@ func (c *Curator) recall(ctx context.Context, query string) {
 	if query == "" || c.pendingFull() {
 		return
 	}
-	hits, err := c.search(ctx, query)
+	hits, err := c.search(ctx, query, recallK)
 	c.logFailure("memory: recall failed", err)
 	c.queue(hits)
 }
@@ -80,11 +80,11 @@ func (c *Curator) queue(hits []memory.Node) {
 	c.pending = append(c.pending, fresh...)
 }
 
-func (c *Curator) search(ctx context.Context, query string) ([]memory.Node, error) {
+func (c *Curator) search(ctx context.Context, query string, limit int) ([]memory.Node, error) {
 	if scope := c.scopeOf(); scope.Project != "" {
-		return memory.RecallRelevant(ctx, c.mem, scope, query, recallK, time.Now().UTC())
+		return memory.RecallRelevant(ctx, c.mem, scope, query, limit, time.Now().UTC())
 	}
-	return c.mem.Search(ctx, memory.Query{Text: query, Ranked: true, Limit: recallK})
+	return c.mem.Search(ctx, memory.Query{Text: query, Ranked: true, Limit: limit})
 }
 
 func (c *Curator) remember(ctx context.Context, fact string) {

@@ -93,6 +93,10 @@ the result exactly as `Context` does: the same `<memory>` block, preamble and
 pending results of the last `<recall>` are delivered once and then drained, as
 `Context` does.
 
+`ContextForWithin` implements `memory.LimitedContext`: the same block, with the
+number of memories looked up. Without `Items` it looks up five, as `ContextFor`
+does, and without `Tokens` the block is not capped.
+
 The whole framed block, preamble included, is estimated at four bytes per token
 and kept within `maxTokens`. The pending results take the room first, then the
 recalled nodes fill what is left. Both are cut at a line boundary, so a UTF-8
