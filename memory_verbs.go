@@ -16,11 +16,11 @@ import (
 var messages embed.FS
 
 func memoryCommands(lend plugin.MemoryLender) ([]command.FamilyNode, error) {
-	names, err := parseNames("memory", "restore", "skill", "approve")
+	names, err := parseNames("memory", "restore", "skill", "approve", "reject")
 	if err != nil {
 		return nil, err
 	}
-	memoryName, restore, skill, approve := names[0], names[1], names[2], names[3]
+	memoryName, restore, skill, approve, reject := names[0], names[1], names[2], names[3], names[4]
 	return []command.FamilyNode{
 		command.Family(memoryName, contracts.RoleOperator,
 			command.Leaf(restore, contracts.EffectWrite, lent(lend, restoreMemory)).
@@ -33,6 +33,10 @@ func memoryCommands(lend plugin.MemoryLender) ([]command.FamilyNode, error) {
 				Help("cli.help.cmd.skill.approve").
 				Param("key", "cli.help.param.skill.approve.key", true).
 				Param("revoke", "cli.help.param.skill.approve.revoke", false).
+				Access(contracts.ResourceFolder),
+			command.Leaf(reject, contracts.EffectAdmin, lent(lend, rejectSkill)).
+				Help("cli.help.cmd.skill.reject").
+				Param("key", "cli.help.param.skill.reject.key", true).
 				Access(contracts.ResourceFolder)),
 	}, nil
 }
@@ -79,6 +83,14 @@ func approveSkill(ctx context.Context, mem memory.Memory, input command.Input) (
 		return contracts.Result{}, approvalFailure(err)
 	}
 	return contracts.NoticeResult(keyNotice(contracts.CodeSkillApproved, key)), nil
+}
+
+func rejectSkill(ctx context.Context, mem memory.Memory, input command.Input) (contracts.Result, error) {
+	key := input.Get("key")
+	if err := RejectSkill(ctx, mem, key); err != nil {
+		return contracts.Result{}, approvalFailure(err)
+	}
+	return contracts.NoticeResult(keyNotice(contracts.CodeSkillRejected, key)), nil
 }
 
 const unexpectedDetail = "Detail"

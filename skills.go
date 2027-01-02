@@ -13,9 +13,12 @@ import (
 	"github.com/Herrscherd/herrscher-contracts/memory"
 )
 
-const maxSkillNameRunes = 60
+const (
+	maxSkillNameRunes = 60
+	markSet           = "true"
+)
 
-// ErrNotSkill is wrapped by ApproveSkill when the node is not a skill.
+// ErrNotSkill is wrapped by ApproveSkill and RejectSkill when the node is not a skill.
 var ErrNotSkill = errors.New("not a skill")
 
 var skillMarker = regexp.MustCompile(`(?is)<\s*skill\s+name\s*=\s*"([^"]*)"\s*>(.*?)<\s*/\s*skill\s*>`)
@@ -197,25 +200,52 @@ func (c *Curator) SkillUsed(ctx context.Context, names []string) {
 }
 
 // ApproveSkill sets or clears the approval mark on the skill at key. It works
-// outside a session, like Restore. Revoking does not undo an earlier promotion;
-// it stops the next one.
+// outside a session, like Restore. Approving a rejected skill makes it active
+// again. Revoking does not undo an earlier promotion; it stops the next one.
 func ApproveSkill(ctx context.Context, store memory.Memory, key string, approve bool) error {
-	recalled, err := store.Recall(ctx, key, 0)
+	return rewriteSkill(ctx, store, skillRewrite{action: "approve", key: key, change: func(meta map[string]string) {
+		if !approve {
+			delete(meta, memory.MetaApproved)
+			return
+		}
+		meta[memory.MetaApproved] = markSet
+		if meta[memory.MetaRejected] != "" && meta[MetaMergedInto] == "" {
+			meta[memory.MetaState] = memory.StateActive
+		}
+		delete(meta, memory.MetaRejected)
+	}})
+}
+
+// RejectSkill archives the learned skill at key and clears its approval, so no
+// session gets it. Sweep leaves it archived. Restoring it, approving it or
+// writing it again brings it back. A copy already promoted to the project stays.
+func RejectSkill(ctx context.Context, store memory.Memory, key string) error {
+	return rewriteSkill(ctx, store, skillRewrite{action: "reject", key: key, change: func(meta map[string]string) {
+		delete(meta, memory.MetaApproved)
+		meta[memory.MetaRejected] = markSet
+		meta[memory.MetaState] = memory.StateArchived
+	}})
+}
+
+type skillRewrite struct {
+	action string
+	key    string
+	change func(meta map[string]string)
+}
+
+func rewriteSkill(ctx context.Context, store memory.Memory, rewrite skillRewrite) error {
+	recalled, err := store.Recall(ctx, rewrite.key, 0)
 	if err != nil {
-		return fmt.Errorf("approve %s: %w", key, err)
-	}
-	if recalled.Root.Kind != memory.KindSkill {
-		return fmt.Errorf("approve %s: %w (kind %q)", key, ErrNotSkill, recalled.Root.Kind)
+		return fmt.Errorf("%s %s: %w", rewrite.action, rewrite.key, err)
 	}
 	root := recalled.Root
+	if root.Kind != memory.KindSkill {
+		return fmt.Errorf("%s %s: %w (kind %q)", rewrite.action, rewrite.key, ErrNotSkill, root.Kind)
+	}
 	if root.Meta == nil {
 		root.Meta = make(map[string]string)
 	}
-	if approve {
-		root.Meta[memory.MetaApproved] = "true"
-	} else {
-		delete(root.Meta, memory.MetaApproved)
-	}
+	rewrite.change(root.Meta)
 	return store.Record(ctx, root)
 }
 

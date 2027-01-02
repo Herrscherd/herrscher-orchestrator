@@ -176,3 +176,22 @@ func TestSkillApproveIsReadBackByTheApprovedMeta(t *testing.T) {
 		t.Fatal("a revoked skill still reads as approved")
 	}
 }
+
+func TestSkillRejectIsAnAdminCommandThatAnswersWithItsNotice(t *testing.T) {
+	mem := newRestoreMem()
+	mem.nodes["skills/x"] = memory.Node{Key: "skills/x", Kind: memory.KindSkill}
+	reject := leafAt(t, mountedMemoryTree(t, lendOver(mem)), "skill", "reject")
+	if facts := reject.Facts(); facts.Effect != contracts.EffectAdmin || facts.Resource != contracts.ResourceFolder || facts.Sessions != command.SessionNever {
+		t.Fatalf("skill reject declares %v on %v for sessions %v, want admin on the folder and no session", facts.Effect, facts.Resource, facts.Sessions)
+	}
+	result, err := reject.Exec(context.Background(), command.Input{Args: map[string]string{"key": "skills/x"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if notice, ok := result.Notice(); !ok || notice.Code != contracts.CodeSkillRejected {
+		t.Fatalf("reject replied %v, want the skill.rejected notice", result)
+	}
+	if mem.nodes["skills/x"].Meta[memory.MetaState] != memory.StateArchived {
+		t.Fatal("a rejected skill is not archived")
+	}
+}
