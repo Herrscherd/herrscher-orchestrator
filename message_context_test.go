@@ -512,3 +512,33 @@ func TestCuratorPendingIsSafeAcrossConcurrentCalls(t *testing.T) {
 		t.Fatal("no pending recall was delivered across the concurrent calls")
 	}
 }
+
+func TestContextForWithinLooksUpTheItemsAskedForAndFallsBackOnItsOwnNumber(t *testing.T) {
+	for asked, want := range map[int]int{12: 12, 0: recallK, -1: recallK} {
+		mem := newSearchMem(memory.Node{Key: "k", Title: "deploy", Body: "use the staging key"})
+		c, _ := messageCurator(mem)
+
+		c.ContextForWithin(context.Background(), "deploy the api", memory.RecallLimit{Items: asked, Tokens: 1000})
+
+		if len(mem.queries) != 1 || mem.queries[0].Limit != want {
+			t.Fatalf("queries = %+v for %d items, want one of limit %d", mem.queries, asked, want)
+		}
+	}
+}
+
+func TestContextForWithinCutsOnlyUnderATokenCap(t *testing.T) {
+	long := strings.Repeat("use the staging key\n", 2000) + "last line"
+	node := memory.Node{Key: "k", Title: "deploy", Body: long}
+
+	uncapped, _ := messageCurator(newSearchMem(node))
+	text, nodes := uncapped.ContextForWithin(context.Background(), "deploy the api", memory.RecallLimit{Items: 1})
+	if !strings.Contains(text, "last line") || len(nodes) != 1 {
+		t.Fatalf("the block without a token cap is cut: %d bytes, %d nodes", len(text), len(nodes))
+	}
+
+	capped, _ := messageCurator(newSearchMem(node))
+	text, _ = capped.ContextForWithin(context.Background(), "deploy the api", memory.RecallLimit{Items: 1, Tokens: 1000})
+	if text == "" || len(text) > 1000*bytesPerToken {
+		t.Fatalf("the block under a cap of 1000 tokens takes %d bytes", len(text))
+	}
+}

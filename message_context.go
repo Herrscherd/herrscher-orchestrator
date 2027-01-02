@@ -12,7 +12,10 @@ const bytesPerToken = 4
 
 const lineBreak = "\n"
 
-var _ memory.MessageContext = (*Curator)(nil)
+var (
+	_ memory.MessageContext = (*Curator)(nil)
+	_ memory.LimitedContext = (*Curator)(nil)
+)
 
 // ContextFor returns the memory block for message, framed as Context frames it: the
 // nodes recalled for message, most relevant first, stand in for the digest, and the
@@ -31,16 +34,38 @@ func (c *Curator) ContextFor(ctx context.Context, message string, maxTokens int)
 
 // ContextForWithItems is ContextFor with the nodes its block carries: a node is written and counted once, even when the search and the pending results both return it, and it counts when at least one of its lines is written, even if the cap cut its remaining lines.
 func (c *Curator) ContextForWithItems(ctx context.Context, message string, maxTokens int) (string, []memory.Node) {
-	message = strings.TrimSpace(message)
-	if c.mem == nil || message == "" || maxTokens <= 0 {
+	if maxTokens <= 0 {
 		return "", nil
 	}
-	hits, err := c.search(ctx, message)
+	return c.ContextForWithin(ctx, message, memory.RecallLimit{Tokens: maxTokens})
+}
+
+// ContextForWithin is ContextForWithItems with the number of memories looked up: a limit without Items looks up recallK of them, and a limit without Tokens leaves the block uncapped.
+func (c *Curator) ContextForWithin(ctx context.Context, message string, limit memory.RecallLimit) (string, []memory.Node) {
+	message = strings.TrimSpace(message)
+	if c.mem == nil || message == "" {
+		return "", nil
+	}
+	hits, err := c.search(ctx, message, lookedUp(limit.Items))
 	if err != nil {
 		c.logFailure("memory: message context failed", err)
 		return "", nil
 	}
-	return c.frameWithin(recalledLines(make(nodeSet).takeNew(hits)), tokenBudget(maxTokens))
+	return c.frameWithin(recalledLines(make(nodeSet).takeNew(hits)), blockCap(limit.Tokens))
+}
+
+func lookedUp(items int) int {
+	if items <= 0 {
+		return recallK
+	}
+	return items
+}
+
+func blockCap(tokens int) int {
+	if tokens <= 0 {
+		return math.MaxInt
+	}
+	return tokenBudget(tokens)
 }
 
 func tokenBudget(maxTokens int) int {
